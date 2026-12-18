@@ -1,4 +1,4 @@
-# Panduan Penggunaan ReviveDisk v1.2.0
+# Panduan Penggunaan ReviveDisk v1.0.0 beta
 
 ![ReviveDisk — Drives & Locations](screenshots/cover-drives.jpg)
 
@@ -8,11 +8,7 @@ Panduan praktis langkah demi langkah untuk menggunakan seluruh fitur **ReviveDis
 
 ## 1. Instalasi & Menjalankan Aplikasi
 
-1. Pilih salah satu paket dari halaman GitHub Releases:
-   - **NSIS Installer (`ReviveDisk_1.2.0_x64-setup.exe`)** — paling praktis untuk pemasangan di Windows.
-   - **MSI Installer (`ReviveDisk_1.2.0_x64_en-US.msi`)** — cocok untuk pemasangan standar Windows/enterprise.
-   - **Portable (`revivedisk.exe`)** — langsung jalan tanpa instalasi.
-   - **CLI (`recovery-cli.exe`)** — untuk otomasi dan pengujian lewat PowerShell/CMD.
+1. Unduh installer **`ReviveDisk_1.0.0-beta_x64-setup.exe`** dari halaman GitHub Releases, pilih bahasa installer (*English* / *Indonesian*), baca dan setujui *Terms & Conditions*, lalu ikuti langkah instalasi hingga selesai.
 2. Saat `revivedisk.exe` dibuka, Windows otomatis menampilkan dialog **User Account Control (UAC)**. Klik **Yes** agar ReviveDisk memperoleh akses baca mentah (*read-only*) ke seluruh partisi & sensor S.M.A.R.T.
 3. Untuk mengganti bahasa antarmuka, klik tombol bendera di pojok kanan atas (**English, Bahasa Indonesia, 한국어, 简体中文, Español, Русский**), atau buka **Settings → General**.
 

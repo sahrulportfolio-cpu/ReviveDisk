@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import appIconUrl from "../assets/app-icon.png";
 import { LANGUAGES, useI18n } from "../i18n";
+import { APP_VERSION } from "../version";
 import { LanguageFlag } from "./LanguageFlag";
 import {
   useSettings,
@@ -493,7 +494,7 @@ export function SettingsModal({ isAdmin, onClose }: SettingsModalProps) {
                       {t("settings.about.version")}
                     </div>
                     <div className="mt-0.5 font-semibold text-[#102336] tabular-nums">
-                      1.2.0
+                      {APP_VERSION}
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#dce7f3] bg-[#fafdff] p-3">

@@ -2461,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "recovery-cli"
-version = "1.2.0"
+version = "1.0.0-beta"
 dependencies = [
  "anyhow",
  "clap",
@@ -2470,7 +2470,7 @@ dependencies = [
 
 [[package]]
 name = "recovery-core"
-version = "1.2.0"
+version = "1.0.0-beta"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2568,7 +2568,7 @@ dependencies = [
 
 [[package]]
 name = "revivedisk"
-version = "1.2.0"
+version = "1.0.0-beta"
 dependencies = [
  "recovery-core",
  "serde",

@@ -1,0 +1,56 @@
+REVIVEDISK — TERMS AND CONDITIONS & END-USER LICENSE AGREEMENT (EULA)
+Version: v1.0.0 beta
+Effective Date: 2026
+
+PLEASE READ THESE TERMS AND CONDITIONS CAREFULLY BEFORE INSTALLING OR USING REVIVEDISK. BY CLICKING "I AGREE", INSTALLING, OR USING THIS SOFTWARE, YOU AGREE TO BE BOUND BY THESE TERMS.
+
+========================================================================
+1. LICENSE GRANT
+========================================================================
+ReviveDisk is provided free of charge for personal, educational, and commercial data recovery, media/document repair, and disk health monitoring on Microsoft Windows. You may install and use the software on any compatible Windows computer.
+
+========================================================================
+2. BETA SOFTWARE NOTICE (v1.0.0 beta)
+========================================================================
+This release is designated as a Beta version ("v1.0.0 beta"). While core recovery, repair, and safety features have been extensively tested, beta software may still contain undiscovered defects or edge-case issues. Always verify recovered files before discarding or formatting any source media.
+
+========================================================================
+3. STRICT READ-ONLY ARCHITECTURE & USER RESPONSIBILITY
+========================================================================
+a) Read-Only Source Access:
+   ReviveDisk opens source disks and partitions strictly in read-only mode (GENERIC_READ) during scanning, preview, imaging, and S.M.A.R.T. monitoring.
+
+b) Destination Safety:
+   You MUST save recovered files and disk backup images (.img) to a DIFFERENT physical drive or partition from the source drive. ReviveDisk includes a built-in Same-Drive Write Blocker, but ultimate responsibility for selecting a safe destination rests with the user.
+
+c) Advanced Tools (WinPE Bootable USB & BitLocker Unlock):
+   Creating a bootable WinPE USB flash drive will format and erase all existing data on the selected removable USB drive. Always verify the selected USB device before proceeding.
+
+========================================================================
+4. PRIVACY & OFFLINE OPERATION
+========================================================================
+ReviveDisk operates 100% locally on your computer. The application does not collect telemetry, does not upload your files or filenames to any server, and requires no internet connection or account login.
+
+========================================================================
+5. ADMINISTRATOR PRIVILEGES
+========================================================================
+ReviveDisk requires Windows Administrator privileges (UAC elevation) to read raw disk sectors, file system tables ($MFT, FAT, exFAT, ext4, HFS+), and hardware S.M.A.R.T. health telemetry.
+
+========================================================================
+6. DISCLAIMER OF WARRANTIES & LIMITATION OF LIABILITY
+========================================================================
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR GUARANTEED DATA RECOVERY.
+
+Data recovery success depends on physical media health, overwriting, encryption, and SSD TRIM behavior beyond the control of any software. In no event shall the authors or contributors of ReviveDisk be liable for any direct, indirect, incidental, or consequential damages, including loss of data or business interruption, arising out of the use or inability to use this software.
+
+========================================================================
+RINGKASAN SYARAT & KETENTUAN (BAHASA INDONESIA)
+========================================================================
+1. ReviveDisk gratis digunakan untuk pemulihan data, perbaikan video/audio/dokumen, dan pemantauan kesehatan disk (S.M.A.R.T.) di Windows.
+2. Versi ini adalah rilis Beta (v1.0.0 beta); selalu periksa hasil pemulihan sebelum memformat media sumber.
+3. Drive sumber selalu dibuka dalam mode baca-saja (Read-Only). Selalu simpan file hasil pemulihan ke drive yang BERBEDA dari drive sumber.
+4. Pembuatan Bootable USB (WinPE) akan memformat flashdisk USB yang Anda pilih—pastikan tidak ada data penting di flashdisk tersebut.
+5. ReviveDisk bekerja 100% lokal (offline) tanpa telemetri dan tanpa mengirim data Anda ke server mana pun.
+6. Perangkat lunak disediakan "apa adanya" (AS IS) tanpa jaminan pemulihan 100%, karena keberhasilan pemulihan bergantung pada kondisi fisik disk, penimpaan data, dan TRIM SSD.
+
+Copyright (c) 2026 ReviveDisk. All rights reserved.

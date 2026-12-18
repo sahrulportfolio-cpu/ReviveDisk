@@ -18,7 +18,7 @@
 
 ---
 
-## Fitur Utama (v1.2.0)
+## Fitur Utama (v1.0.0 beta)
 
 ### 1. Pemulihan Data (Data Recovery)
 - **Izin Administrator Otomatis (UAC):** Aplikasi menyertakan manifest Windows `requireAdministrator` sehingga langsung meminta elevasi hak akses saat dibuka—tanpa perlu klik kanan *Run as administrator* atau tombol manual.
@@ -51,7 +51,7 @@
 
 ## Cara Penggunaan Singkat
 
-1. **Unduh & Jalankan:** Unduh installer (`ReviveDisk_1.2.0_x64-setup.exe` / `.msi`) atau portable `revivedisk.exe` dari halaman [Releases](https://github.com/sahrulportfolio-cpu/ReviveDisk/releases). Saat dibuka, Windows akan menampilkan prompt UAC — klik **Yes** untuk memberikan akses Administrator otomatis.
+1. **Unduh & Instal:** Unduh installer `ReviveDisk_1.0.0-beta_x64-setup.exe` dari halaman [Releases](https://github.com/sahrulportfolio-cpu/ReviveDisk/releases), setujui *Terms & Conditions*, dan selesaikan instalasi. Saat dibuka, Windows akan menampilkan prompt UAC — klik **Yes** untuk memberikan akses Administrator otomatis.
 2. **Pilih Drive / Lokasi:** Di menu **Drives & Locations**, pilih drive sumber (mis. `C:`, `D:`, `E:`, USB) atau buka file disk image (`.img`, `.vhd`, `.dd`). Kamu juga bisa langsung klik pintasan **Recycle Bin**, **Desktop**, **Documents**, atau **Select Folder**.
 3. **Pilih Mode Scan:**
    - **Full Scan (Combined):** Paling direkomendasikan (Quick Scan + Deep Scan khusus ruang kosong tanpa duplikat).

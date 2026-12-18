@@ -13,6 +13,7 @@ import { SettingsModal } from "./components/SettingsModal";
 import { type NavSection, Sidebar } from "./components/Sidebar";
 import { LANGUAGES, useI18n } from "./i18n";
 import { useSettings } from "./settings";
+import { APP_VERSION } from "./version";
 import type {
   DiskSmartReport,
   ImageProgress,
@@ -587,7 +588,10 @@ export default function App() {
           <span className="font-bold text-[14.5px] text-[#102336] tracking-[-0.015em]">
             ReviveDisk
           </span>
-          <span className="text-[11.5px] px-2 py-0.5 rounded-full bg-[#e3f1fe] text-[#0070d2] font-medium">
+          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#e3f1fe] text-[#0070d2] border border-[#c5e1fa] font-semibold tabular-nums">
+            {APP_VERSION}
+          </span>
+          <span className="text-[11.5px] px-2 py-0.5 rounded-full bg-[#eef5fc] text-[#4c6782] font-medium">
             {t("app.tagline")}
           </span>
         </div>
