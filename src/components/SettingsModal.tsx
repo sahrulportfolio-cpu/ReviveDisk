@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import appIconUrl from "../assets/app-icon.png";
 import { LANGUAGES, useI18n } from "../i18n";
+import { LanguageFlag } from "./LanguageFlag";
 import {
   useSettings,
   type DefaultSortOption,
@@ -210,14 +211,20 @@ export function SettingsModal({ isAdmin, onClose }: SettingsModalProps) {
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[13px] text-[#102336]">
-                              {lang.nativeName}
+                            <span className="flex items-center gap-2 min-w-0">
+                              <LanguageFlag
+                                code={lang.code}
+                                className="w-5 h-3.5"
+                              />
+                              <span className="font-semibold text-[13px] text-[#102336] truncate">
+                                {lang.nativeName}
+                              </span>
                             </span>
                             {selected && (
                               <Check className="w-3.5 h-3.5 text-[#0086e6] shrink-0" />
                             )}
                           </div>
-                          <div className="text-[11px] text-[#6d849c] mt-0.5">
+                          <div className="text-[11px] text-[#6d849c] mt-0.5 pl-7">
                             {lang.englishName}
                           </div>
                         </button>
@@ -486,7 +493,7 @@ export function SettingsModal({ isAdmin, onClose }: SettingsModalProps) {
                       {t("settings.about.version")}
                     </div>
                     <div className="mt-0.5 font-semibold text-[#102336] tabular-nums">
-                      1.1.0
+                      1.2.0
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#dce7f3] bg-[#fafdff] p-3">

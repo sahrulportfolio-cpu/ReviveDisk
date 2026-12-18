@@ -8,7 +8,6 @@ import {
   FolderOpen,
   HardDrive,
   RefreshCw,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Usb,
@@ -23,15 +22,10 @@ import { formatBytes } from "../utils/format";
 
 interface WinPePanelProps {
   isAdmin: boolean;
-  onRelaunchAdmin: () => void;
   onOpenFolder: (path: string) => void;
 }
 
-export function WinPePanel({
-  isAdmin,
-  onRelaunchAdmin,
-  onOpenFolder,
-}: WinPePanelProps) {
+export function WinPePanel({ isAdmin, onOpenFolder }: WinPePanelProps) {
   const [env, setEnv] = useState<WinPeEnvironment | null>(null);
   const [sidecars, setSidecars] = useState<PreviewSidecarStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -154,29 +148,6 @@ export function WinPePanel({
           <span>Muat Ulang USB</span>
         </button>
       </div>
-
-      {/* Admin requirement banner */}
-      {!isAdmin && (
-        <div className="rounded-2xl border border-[#f5c88c] bg-[#fff7ec] p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-[12.5px] text-[#8a4300]">
-            <ShieldAlert className="w-5 h-5 text-[#f5820d] shrink-0 mt-0.5" />
-            <div>
-              <div className="font-semibold">Hak Administrator Diperlukan</div>
-              <div className="mt-0.5">
-                DISM &amp; bcdboot membutuhkan hak Administrator untuk membaca
-                Winre.wim dan menulis bootloader ke flashdisk USB.
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onRelaunchAdmin}
-            className="px-4 py-2 rounded-xl bg-[#f5820d] hover:bg-[#da6f04] text-white text-[12.5px] font-semibold cursor-pointer"
-          >
-            Jalankan sebagai Admin
-          </button>
-        </div>
-      )}
 
       {/* Host Environment Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-[12.5px]">

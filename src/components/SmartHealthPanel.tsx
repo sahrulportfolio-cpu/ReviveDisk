@@ -10,7 +10,6 @@ import {
   Cpu,
   HardDrive,
   RefreshCw,
-  ShieldAlert,
   Thermometer,
 } from "lucide-react";
 import { formatTemperature, useI18n } from "../i18n";
@@ -21,18 +20,14 @@ import { formatBytes, mediaLabel } from "../utils/format";
 interface SmartHealthPanelProps {
   reports: DiskSmartReport[];
   loading: boolean;
-  isAdmin: boolean;
   onRefresh: () => void;
-  onRelaunchAdmin: () => void;
   onJumpToBackup: (driveLetters: string[]) => void;
 }
 
 export function SmartHealthPanel({
   reports,
   loading,
-  isAdmin,
   onRefresh,
-  onRelaunchAdmin,
   onJumpToBackup,
 }: SmartHealthPanelProps) {
   const { settings } = useSettings();
@@ -97,22 +92,6 @@ export function SmartHealthPanel({
           </p>
         </div>
       </div>
-
-      {!isAdmin && (
-        <div className="rounded-xl bg-[#fff7ec] border border-[#f8d4a6] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-[12.5px] text-[#7c4304]">
-            <ShieldAlert className="w-4 h-4 text-[#f5820d] shrink-0" />
-            <span>{t("smart.adminBanner")}</span>
-          </div>
-          <button
-            type="button"
-            onClick={onRelaunchAdmin}
-            className="px-3.5 py-1.5 rounded-lg bg-[#f5820d] hover:bg-[#da6f04] text-white text-[12px] font-semibold cursor-pointer"
-          >
-            {t("app.runAsAdmin")}
-          </button>
-        </div>
-      )}
 
       {loading && reports.length === 0 ? (
         <div className="rounded-2xl border border-[#dce7f3] bg-[#fafdff] p-10 text-center text-[13px] text-[#526a82]">

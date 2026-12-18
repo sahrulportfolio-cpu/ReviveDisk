@@ -13,7 +13,6 @@ import {
   Radar,
   RefreshCw,
   ScanSearch,
-  ShieldAlert,
   ShieldCheck,
   Thermometer,
   X,
@@ -80,7 +79,6 @@ interface DriveOverviewProps {
   onStartBackup: (volume: VolumeInfo) => void;
   onCancelTask: () => void;
   onSearchLostPartitions: (volume: VolumeInfo) => void;
-  onRelaunchAdmin: () => void;
   onOpenImage: () => void;
   onRemoveImage: (id: string) => void;
   onScanRaid: (config: RaidConfig, mode: ScanMode) => void;
@@ -110,7 +108,6 @@ export function DriveOverview({
   onStartBackup,
   onCancelTask,
   onSearchLostPartitions,
-  onRelaunchAdmin,
   onOpenImage,
   onRemoveImage,
   onScanRaid,
@@ -320,11 +317,6 @@ export function DriveOverview({
                 )}
               </span>
             )}
-            {vol.requires_admin && (
-              <span className="text-[#da6f04] font-medium">
-                {t("drives.needsAdmin")}
-              </span>
-            )}
           </div>
         </div>
       </div>
@@ -455,29 +447,6 @@ export function DriveOverview({
                   </button>
                 </div>
               </div>
-
-              {/* Contextual compact Admin banner (only when needed) */}
-              {selectedVolume?.requires_admin && !isAdmin && (
-                <div className="rounded-xl bg-[#fff7ec] border border-[#f8d4a6] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-[12.5px] text-[#7c4304]">
-                    <ShieldAlert className="w-4 h-4 text-[#f5820d] shrink-0" />
-                    <span>
-                      {t("drives.adminBanner")}{" "}
-                      <span className="font-mono-tech font-semibold">
-                        {selectedVolume.device_path}
-                      </span>
-                      .
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onRelaunchAdmin}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#f5820d] hover:bg-[#da6f04] text-white text-[12px] font-semibold cursor-pointer transition-colors"
-                  >
-                    {t("app.runAsAdmin")}
-                  </button>
-                </div>
-              )}
 
               {/* Internal & External Drives Grid */}
               <div className="space-y-3">
@@ -744,15 +713,6 @@ export function DriveOverview({
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {selectedVolume?.requires_admin && !isAdmin && (
-                    <button
-                      type="button"
-                      onClick={onRelaunchAdmin}
-                      className="px-4 py-2.5 rounded-xl bg-[#f5820d] hover:bg-[#da6f04] text-white text-[12.5px] font-semibold cursor-pointer"
-                    >
-                      {t("app.runAsAdmin")}
-                    </button>
-                  )}
                   <button
                     type="button"
                     disabled={!canScan || busy}
@@ -791,11 +751,7 @@ export function DriveOverview({
 
           {/* ============ SECTION 5D: WINPE BOOTABLE USB ============ */}
           {activeSection === "winpe" && (
-            <WinPePanel
-              isAdmin={isAdmin}
-              onRelaunchAdmin={onRelaunchAdmin}
-              onOpenFolder={onOpenFolder}
-            />
+            <WinPePanel isAdmin={isAdmin} onOpenFolder={onOpenFolder} />
           )}
 
           {/* ============ SECTION 6: S.M.A.R.T. DISK HEALTH ============ */}
@@ -803,9 +759,7 @@ export function DriveOverview({
             <SmartHealthPanel
               reports={smartReports}
               loading={smartLoading}
-              isAdmin={isAdmin}
               onRefresh={onRefreshSmart}
-              onRelaunchAdmin={onRelaunchAdmin}
               onJumpToBackup={onJumpToBackup}
             />
           )}
@@ -843,15 +797,6 @@ export function DriveOverview({
                   <Radar className="w-4 h-4" />
                   <span>{t("lost.startBtn")}</span>
                 </button>
-                {selectedVolume?.requires_admin && !isAdmin && (
-                  <button
-                    type="button"
-                    onClick={onRelaunchAdmin}
-                    className="px-4 py-2.5 rounded-xl bg-[#f5820d] hover:bg-[#da6f04] text-white text-[12.5px] font-semibold cursor-pointer"
-                  >
-                    {t("app.runAsAdmin")}
-                  </button>
-                )}
               </div>
 
               {searchingPartitions && (
@@ -986,15 +931,6 @@ export function DriveOverview({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {selectedVolume?.requires_admin && !isAdmin && (
-                    <button
-                      type="button"
-                      onClick={onRelaunchAdmin}
-                      className="px-4 py-2.5 rounded-xl bg-[#f5820d] hover:bg-[#da6f04] text-white text-[12.5px] font-semibold cursor-pointer"
-                    >
-                      {t("app.runAsAdmin")}
-                    </button>
-                  )}
                   <button
                     type="button"
                     disabled={!canScan || busy}

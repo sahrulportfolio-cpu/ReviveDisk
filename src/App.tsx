@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronDown, Globe, Settings, Shield, ShieldAlert } from "lucide-react";
+import { Check, ChevronDown, Settings, Shield } from "lucide-react";
 import appIconUrl from "./assets/app-icon.png";
 import { DriveOverview } from "./components/DriveOverview";
 import { FilePreviewModal } from "./components/FilePreviewModal";
+import { LanguageFlag } from "./components/LanguageFlag";
 import { RecoveryDialog } from "./components/RecoveryDialog";
 import { ScanWorkspace } from "./components/ScanWorkspace";
 import { SettingsModal } from "./components/SettingsModal";
@@ -187,15 +188,6 @@ export default function App() {
   const smartWarningCount = smartReports.filter(
     (r) => r.health_level === "critical" || r.health_level === "caution"
   ).length;
-
-  async function handleRelaunchAdmin() {
-    try {
-      setScanError(null);
-      await invoke("relaunch_admin");
-    } catch (err) {
-      setScanError(String(err));
-    }
-  }
 
   async function handleOpenFolder(path: string) {
     try {
@@ -601,32 +593,20 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2 text-[12px]">
-          {sysStatus.is_admin ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e8f8f3] text-[#0a7a5e] border border-[#b7e7d8] font-medium">
-              <Shield className="w-3.5 h-3.5 text-[#0ea882]" />
-              <span>{t("app.adminBadge")}</span>
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={handleRelaunchAdmin}
-              title={t("app.standardAdminTitle")}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fff6eb] hover:bg-[#ffecd4] text-[#b85a00] border border-[#f8d4a6] font-medium cursor-pointer transition-colors"
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-[#f5820d]" />
-              <span>{t("app.standardAdminBtn")}</span>
-            </button>
-          )}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e8f8f3] text-[#0a7a5e] border border-[#b7e7d8] font-medium">
+            <Shield className="w-3.5 h-3.5 text-[#0ea882]" />
+            <span>{t("app.adminBadge")}</span>
+          </span>
 
-          {/* Quick Language Switcher */}
+          {/* Quick Language Switcher with country flags */}
           <div className="relative" ref={langMenuRef}>
             <button
               type="button"
               onClick={() => setLangMenuOpen((v) => !v)}
               title={t("app.language")}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-[#e8f2fc] text-[#395169] border border-[#d4e2f0] font-medium cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white hover:bg-[#e8f2fc] text-[#395169] border border-[#d4e2f0] font-medium cursor-pointer transition-colors"
             >
-              <Globe className="w-3.5 h-3.5 text-[#0086e6]" />
+              <LanguageFlag code={lang} className="w-[18px] h-3" />
               <span className="tabular-nums">
                 {LANGUAGES.find((l) => l.code === lang)?.shortCode ?? "EN"}
               </span>
@@ -634,7 +614,7 @@ export default function App() {
             </button>
 
             {langMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-white border border-[#cfe0f2] shadow-[0_12px_32px_rgba(16,35,54,0.14)] py-1.5 z-50">
+              <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-[#cfe0f2] shadow-[0_12px_32px_rgba(16,35,54,0.14)] py-1.5 z-50">
                 {LANGUAGES.map((opt) => {
                   const active = opt.code === lang;
                   return (
@@ -651,8 +631,11 @@ export default function App() {
                           : "text-[#294057] hover:bg-[#f2f7fc]"
                       }`}
                     >
-                      <span>{opt.nativeName}</span>
-                      {active && <Check className="w-3.5 h-3.5 text-[#0086e6]" />}
+                      <span className="flex items-center gap-2 min-w-0">
+                        <LanguageFlag code={opt.code} className="w-5 h-3.5" />
+                        <span className="truncate">{opt.nativeName}</span>
+                      </span>
+                      {active && <Check className="w-3.5 h-3.5 text-[#0086e6] shrink-0" />}
                     </button>
                   );
                 })}
@@ -766,7 +749,6 @@ export default function App() {
             onStartBackup={handleStartBackup}
             onCancelTask={handleCancelScan}
             onSearchLostPartitions={handleSearchLostPartitions}
-            onRelaunchAdmin={handleRelaunchAdmin}
             onOpenImage={handleOpenDiskImage}
             onRemoveImage={handleRemoveDiskImage}
             onScanRaid={handleScanRaid}
