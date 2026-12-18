@@ -237,6 +237,9 @@ fn main() -> Result<()> {
             for w in &report.warnings {
                 println!("  ! {w}");
             }
+            if !report.success {
+                std::process::exit(1);
+            }
         }
         Commands::RepairAudio { input, output } => {
             let report = repair_audio_file(&input, &output)?;
@@ -256,6 +259,9 @@ fn main() -> Result<()> {
             for w in &report.warnings {
                 println!("  ! {w}");
             }
+            if !report.success {
+                std::process::exit(1);
+            }
         }
         Commands::RepairDoc { input, output } => {
             let report = repair_document_file(&input, &output)?;
@@ -274,6 +280,9 @@ fn main() -> Result<()> {
             }
             for w in &report.warnings {
                 println!("  ! {w}");
+            }
+            if !report.success {
+                std::process::exit(1);
             }
         }
         Commands::Scan {

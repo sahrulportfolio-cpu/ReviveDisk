@@ -486,7 +486,7 @@ export function SettingsModal({ isAdmin, onClose }: SettingsModalProps) {
                       {t("settings.about.version")}
                     </div>
                     <div className="mt-0.5 font-semibold text-[#102336] tabular-nums">
-                      1.0.0
+                      1.1.0
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#dce7f3] bg-[#fafdff] p-3">

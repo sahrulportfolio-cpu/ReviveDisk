@@ -289,6 +289,32 @@ impl FatTable {
     }
 }
 
+/// Builds an `AllocatedClusterMap` from the FAT32 table so Deep Scan skips all live clusters.
+pub fn load_fat32_allocation_map(
+    reader: &dyn RawReader,
+) -> Option<crate::carver::AllocatedClusterMap> {
+    let mut boot_buf = [0u8; 512];
+    if reader.read_at(0, &mut boot_buf).ok()? < 512 {
+        return None;
+    }
+    let boot = Fat32BootSector::parse(&boot_buf).ok()?;
+    let fat = FatTable::load(reader, &boot).ok()?;
+    let total = boot.total_clusters as u64;
+    let mut bits = vec![0u8; ((total + 7) / 8) as usize];
+    for c_idx in 0..total {
+        let cluster_num = (c_idx + 2) as u32;
+        if fat.get(cluster_num).unwrap_or(0) != 0 {
+            bits[(c_idx / 8) as usize] |= 1 << (c_idx % 8);
+        }
+    }
+    Some(crate::carver::AllocatedClusterMap {
+        cluster_size: boot.cluster_size,
+        data_start_offset: boot.data_start_offset,
+        total_clusters: total,
+        bits,
+    })
+}
+
 /// Scans a FAT32 volume for both active and deleted files (including LFN reconstruction
 /// and contiguous deleted cluster recovery + allocation health check).
 pub fn scan_fat32<F>(

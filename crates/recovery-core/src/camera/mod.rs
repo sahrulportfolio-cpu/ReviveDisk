@@ -123,16 +123,25 @@ where
                         return Some((off, HitKind::Ftyp));
                     }
                 }
-                // Check standalone `moov` atom at sector boundary
-                if &b[4..8] == b"moov" {
-                    let sz = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as u64;
-                    if (64..=32 * 1024 * 1024).contains(&sz) {
-                        // Quick check that child atom tag inside first 512 bytes looks like mvhd/trak/udta/iods
-                        let probe = &b[8..512.min(sz as usize)];
-                        if probe.windows(4).any(|w| {
-                            matches!(w, b"mvhd" | b"trak" | b"udta" | b"mvex" | b"meta" | b"cmov")
-                        }) {
-                            return Some((off, HitKind::Moov));
+                // Check `moov` atom anywhere within this 512-byte sector (real camera MP4/MOV files place `moov`
+                // directly after the final `mdat` byte, which is almost never 512-byte sector aligned!).
+                if let Some(mrel) = b.windows(4).position(|w| w == b"moov") {
+                    if mrel >= 4 && off + mrel - 4 + 16 <= read_n {
+                        let moov_start = off + mrel - 4;
+                        let sz = u32::from_be_bytes([
+                            chunk[moov_start],
+                            chunk[moov_start + 1],
+                            chunk[moov_start + 2],
+                            chunk[moov_start + 3],
+                        ]) as u64;
+                        if (64..=32 * 1024 * 1024).contains(&sz) {
+                            let probe_end = (moov_start + 512.min(sz as usize)).min(read_n);
+                            let probe = &chunk[moov_start + 8..probe_end];
+                            if probe.windows(4).any(|w| {
+                                matches!(w, b"mvhd" | b"trak" | b"udta" | b"mvex" | b"meta" | b"cmov")
+                            }) {
+                                return Some((moov_start, HitKind::Moov));
+                            }
                         }
                     }
                 }
@@ -278,15 +287,25 @@ where
             continue;
         }
 
-        // 2. Find the matching `moov` atom (either immediately after last_disk_pos, or best orphan match!)
-        let chosen_moov = find_best_moov_for_ftyp(
-            f,
-            last_disk_pos,
-            prefix_len,
-            mdat_collected,
-            &moov_hits,
-            &used_moov_offsets,
-        );
+        // 2. Find the matching `moov` atom:
+        //    First probe directly at `last_disk_pos` (handles non-sector-aligned `moov` immediately after
+        //    fragmented `mdat`), then fall back to best orphan `moov` candidate from Phase 1!
+        let direct_moov = if !used_moov_offsets.contains(&last_disk_pos) {
+            inspect_moov_candidate(reader.as_ref(), last_disk_pos, total_size)
+        } else {
+            None
+        };
+        let chosen_moov = direct_moov.or_else(|| {
+            find_best_moov_for_ftyp(
+                f,
+                last_disk_pos,
+                prefix_len,
+                mdat_collected,
+                &moov_hits,
+                &used_moov_offsets,
+            )
+            .cloned()
+        });
 
         let Some(mc) = chosen_moov else {
             continue;

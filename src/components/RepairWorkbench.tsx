@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
@@ -50,6 +50,19 @@ export function RepairWorkbench({ mode, onOpenFolder }: RepairWorkbenchProps) {
   const [error, setError] = useState<string | null>(null);
 
   const isVideo = mode === "video";
+  const inputExt = inputPath
+    ? (inputPath.split(".").pop() ?? "").toLowerCase()
+    : "";
+  const isAudioInput =
+    inputExt === "wav" || inputExt === "mp3" || inputExt === "flac";
+  const showRefCard = isVideo && !isAudioInput && inputExt !== "avi";
+
+  useEffect(() => {
+    setInputPath(null);
+    setReferencePath(null);
+    setReport(null);
+    setError(null);
+  }, [mode]);
 
   async function pickCorruptFile() {
     const picked = await open({
@@ -200,7 +213,7 @@ export function RepairWorkbench({ mode, onOpenFolder }: RepairWorkbenchProps) {
       </div>
 
       {/* Input Selection Cards */}
-      <div className={`grid grid-cols-1 ${isVideo ? "lg:grid-cols-2" : ""} gap-4`}>
+      <div className={`grid grid-cols-1 ${showRefCard ? "lg:grid-cols-2" : ""} gap-4`}>
         {/* Card 1: Corrupted source file */}
         <div className="rounded-2xl border border-[#dce7f3] bg-[#fafdff] p-5 flex flex-col justify-between gap-4">
           <div className="space-y-2">
@@ -253,8 +266,8 @@ export function RepairWorkbench({ mode, onOpenFolder }: RepairWorkbenchProps) {
           )}
         </div>
 
-        {/* Card 2 (Video only): Optional Healthy Reference Video */}
-        {isVideo && (
+        {/* Card 2 (MP4/MOV Video only): Optional Healthy Reference Video */}
+        {showRefCard && (
           <div className="rounded-2xl border border-[#dce7f3] bg-[#fafdff] p-5 flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#102336]">

@@ -309,6 +309,7 @@ export const es: TranslationDict = {
   "recover.summarySkipped": " — {count} dañados/TRIM omitidos",
   "recover.summaryFailed": " — {count} fallidos",
   "recover.skippedLabel": "Omitido",
+  "recover.forceRecover": "Forzar recuperación ({count})",
   "recover.recovering": "Verificando y recuperando...",
   "recover.startBtn": "Iniciar recuperación",
 

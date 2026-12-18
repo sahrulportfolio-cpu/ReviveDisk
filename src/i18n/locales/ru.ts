@@ -309,6 +309,7 @@ export const ru: TranslationDict = {
   "recover.summarySkipped": " — пропущено битых/TRIM: {count}",
   "recover.summaryFailed": " — ошибок: {count}",
   "recover.skippedLabel": "Пропущено",
+  "recover.forceRecover": "Принудительно ({count})",
   "recover.recovering": "Проверка и восстановление...",
   "recover.startBtn": "Начать восстановление",
 

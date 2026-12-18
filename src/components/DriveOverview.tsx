@@ -193,7 +193,9 @@ export function DriveOverview({
             const isQuickCapable =
               vol.file_system.toUpperCase().includes("NTFS") ||
               vol.file_system.toUpperCase().includes("FAT32") ||
-              vol.file_system.toUpperCase().includes("EXFAT");
+              vol.file_system.toUpperCase().includes("EXFAT") ||
+              vol.file_system.toUpperCase().includes("EXT4") ||
+              vol.file_system.toUpperCase().includes("HFS+");
             const modeToRun: ScanMode =
               scanMode === "quick" && !isQuickCapable ? "deep" : scanMode;
             onStartScan(vol, modeToRun);

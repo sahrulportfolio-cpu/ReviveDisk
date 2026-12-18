@@ -13,15 +13,18 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::camera::{scan_camera_recovery, CameraScanSession};
-use crate::carver::{scan_deep_carve, scan_deep_carve_with_dedup, CarvedScanSession};
+use crate::carver::metadata::{build_smart_carved_name, extract_metadata_from_bytes};
+use crate::carver::{
+    scan_deep_carve, scan_deep_carve_with_alloc, AllocatedClusterMap, CarvedScanSession,
+};
 use crate::control::ScanControl;
 use crate::error::{RecoveryError, Result};
 use crate::fs::apfs_refs::{inspect_apfs, inspect_refs};
-use crate::fs::exfat::{scan_exfat, ExFatScanSession};
+use crate::fs::exfat::{load_exfat_allocation_map, scan_exfat, ExFatScanSession};
 use crate::fs::ext4::{scan_ext4, Ext4ScanSession};
-use crate::fs::fat32::{scan_fat32, Fat32ScanSession};
+use crate::fs::fat32::{load_fat32_allocation_map, scan_fat32, Fat32ScanSession};
 use crate::fs::hfsplus::{scan_hfsplus, HfsPlusScanSession};
-use crate::fs::ntfs::{scan_ntfs, NtfsScanSession};
+use crate::fs::ntfs::{load_ntfs_allocation_map, scan_ntfs, NtfsScanSession};
 use crate::io::bitlocker::inspect_bitlocker_volume;
 use crate::io::partition::{detect_partitions, sniff_partition_fs};
 use crate::io::safety::{sanitize_relative_path, validate_destination_safe};
@@ -386,19 +389,70 @@ impl ActiveScanSession {
         }
 
         if mode == ScanMode::Deep {
-            let (part_offset, part_len, scan_reader): (u64, u64, Arc<dyn RawReader>) =
-                if let Some((off, len)) = partition_override {
-                    let eff_len = len.min(base_size.saturating_sub(off));
-                    (
-                        off,
-                        eff_len,
-                        Arc::new(SubRegionReader::new(base_reader, off, eff_len)),
+            // If this volume contains a live NTFS/FAT32/exFAT filesystem, load its allocation bitmap
+            // so Deep Scan ONLY carves unallocated/free clusters (deleted space) and NEVER carves
+            // live Windows DLLs, EXEs, browser caches, or game assets!
+            // On RAW / formatted / unpartitioned disks, falls back cleanly to full-sector carving.
+            let (part_offset, part_len, scan_reader, alloc_map, fs_label): (
+                u64,
+                u64,
+                Arc<dyn RawReader>,
+                Option<AllocatedClusterMap>,
+                String,
+            ) = if let Some((off, len)) = partition_override {
+                let eff_len = len.min(base_size.saturating_sub(off));
+                let rdr: Arc<dyn RawReader> =
+                    Arc::new(SubRegionReader::new(base_reader, off, eff_len));
+                let hint = sniff_partition_fs(rdr.as_ref(), 0);
+                let amap = load_fs_allocation_map(rdr.as_ref(), hint.as_deref());
+                let lbl = if amap.is_some() {
+                    format!(
+                        "Deep Scan ({} — Unallocated Space)",
+                        hint.as_deref().unwrap_or("FS")
                     )
                 } else {
-                    (0, base_size, base_reader)
+                    "Deep Scan (Raw Sectors)".into()
                 };
+                (off, eff_len, rdr, amap, lbl)
+            } else {
+                let live_part = detect_partitions(base_reader.as_ref())
+                    .ok()
+                    .and_then(|parts| {
+                        parts
+                            .into_iter()
+                            .find(|p| matches!(p.fs_hint.as_str(), "NTFS" | "FAT32" | "exFAT"))
+                    });
+                if let Some(p) = live_part {
+                    let rdr: Arc<dyn RawReader> = if p.offset_bytes == 0 && p.length_bytes == base_size {
+                        base_reader
+                    } else {
+                        Arc::new(SubRegionReader::new(
+                            base_reader,
+                            p.offset_bytes,
+                            p.length_bytes,
+                        ))
+                    };
+                    let amap = load_fs_allocation_map(rdr.as_ref(), Some(p.fs_hint.as_str()));
+                    let lbl = if amap.is_some() {
+                        format!("Deep Scan ({} — Unallocated Space)", p.fs_hint)
+                    } else {
+                        "Deep Scan (Raw Sectors)".into()
+                    };
+                    (p.offset_bytes, p.length_bytes, rdr, amap, lbl)
+                } else {
+                    (0, base_size, base_reader, None, "Deep Scan (Raw Sectors)".into())
+                }
+            };
 
-            let carved = scan_deep_carve(&scan_reader, control, &mut on_progress)?;
+            let cluster_sz = alloc_map.as_ref().map(|m| m.cluster_size).unwrap_or(512);
+            let carved = scan_deep_carve_with_alloc(
+                &scan_reader,
+                control,
+                &[],
+                alloc_map.as_ref(),
+                1,
+                &mut on_progress,
+            )?;
             let mut entries: Vec<RecoveredEntry> =
                 carved.entries.iter().map(|e| e.public.clone()).collect();
             apply_relevance_and_sort(&mut entries);
@@ -407,9 +461,9 @@ impl ActiveScanSession {
             let summary = ScanSummary {
                 volume_id: volume_id.clone(),
                 device_path: device_path.clone(),
-                file_system: "Deep Scan (Raw Sectors)".into(),
+                file_system: fs_label,
                 partition_offset: part_offset,
-                cluster_size: 512,
+                cluster_size: cluster_sz,
                 total_mft_records: carved.scanned_bytes / 512,
                 deleted_files,
                 active_files: 0,
@@ -663,15 +717,18 @@ impl ActiveScanSession {
                 }
             };
 
-        // Combined Scan: run multithreaded Deep Scan skipping all offsets already found by Quick Scan!
+        // Combined Scan: run multithreaded Deep Scan over UNALLOCATED clusters only, skipping all
+        // live/active OS clusters AND all starting offsets already found by Quick Scan!
         let (mut fs_session, mut all_entries, final_fs_label) = if mode == ScanMode::Combined {
             let skip_offsets = primary_session.covered_start_offsets();
+            let alloc_map = load_fs_allocation_map(part_reader.as_ref(), Some(fs_hint.as_str()));
             let primary_max_id = primary_entries.iter().map(|e| e.id).max().unwrap_or(0);
 
-            let carved = scan_deep_carve_with_dedup(
+            let carved = scan_deep_carve_with_alloc(
                 &part_reader,
                 control,
                 &skip_offsets,
+                alloc_map.as_ref(),
                 primary_max_id + 1,
                 &mut |mut p| {
                     p.percent = (45.0 + p.percent * 0.48).min(93.0);
@@ -764,6 +821,47 @@ impl ActiveScanSession {
                     internal_pub.integrity_note = note;
                     if matches!(status, IntegrityStatus::Zeroed | IntegrityStatus::Corrupted) {
                         internal_pub.recovery_chance = RecoveryChance::Low;
+                    }
+                }
+            }
+        }
+
+        // Smart Metadata Fallback for orphaned Recycle Bin `$Rxxxxxx.ext` items whose `$I*` was overwritten:
+        // recover a meaningful filename & timestamp from EXIF / PDF / DOCX / ID3 / MP4 internal metadata!
+        let mut used_recycle_names: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        let mut rb_counter = 0u64;
+        for entry in all_entries.iter_mut() {
+            if entry.is_deleted
+                && !entry.is_system_noise
+                && !matches!(entry.integrity, IntegrityStatus::Zeroed | IntegrityStatus::Corrupted)
+                && entry.size > 64
+                && entry.name.len() > 2
+                && (entry.name.starts_with("$R") || entry.name.starts_with("$r"))
+            {
+                if let Ok((prefix, _)) =
+                    fs_session.read_entry_prefix(part_reader.as_ref(), entry.id, 128 * 1024)
+                {
+                    let meta = extract_metadata_from_bytes(&entry.extension, &prefix);
+                    if meta.suggested_stem.is_some() || meta.timestamp_unix.is_some() {
+                        rb_counter += 1;
+                        let smart_name = build_smart_carved_name(
+                            &meta,
+                            &entry.extension,
+                            entry.category,
+                            rb_counter,
+                            &mut used_recycle_names,
+                        );
+                        entry.name = smart_name.clone();
+                        entry.full_path = format!("\\$Recycle.Bin\\{smart_name}");
+                        if entry.modified_unix.is_none() {
+                            entry.modified_unix = meta.timestamp_unix;
+                        }
+                        if let Some(internal_pub) = fs_session.get_public_entry_mut(entry.id) {
+                            internal_pub.name = entry.name.clone();
+                            internal_pub.full_path = entry.full_path.clone();
+                            internal_pub.modified_unix = entry.modified_unix;
+                        }
                     }
                 }
             }
@@ -1405,6 +1503,18 @@ impl<W: Write> Write for HashingWriter<W> {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.inner.flush()
+    }
+}
+
+fn load_fs_allocation_map(
+    reader: &dyn RawReader,
+    fs_hint: Option<&str>,
+) -> Option<AllocatedClusterMap> {
+    match fs_hint? {
+        "NTFS" => load_ntfs_allocation_map(reader),
+        "FAT32" => load_fat32_allocation_map(reader),
+        "exFAT" => load_exfat_allocation_map(reader),
+        _ => None,
     }
 }
 

@@ -783,6 +783,8 @@ where
 
         // Resolve original filename & path for Recycle Bin `$Rxxxxxx.ext` entries via paired `$Ixxxxxx.ext`!
         // Works even when the parent `$Recycle.Bin\S-1-5-...` folder became orphaned.
+        // Formats full_path as `\$Recycle.Bin\<orig_rel_path>` so preserving folder structure on recovery
+        // keeps the exact original filename & file extension intact!
         if pf.name.len() > 2 && (pf.name.starts_with("$R") || pf.name.starts_with("$r")) {
             let suffix = pf.name[2..].to_ascii_lowercase();
             let resolved = recycle_i_map
@@ -790,7 +792,17 @@ where
                 .or_else(|| recycle_i_by_suffix.get(&suffix));
             if let Some((orig_name, orig_path, deleted_unix)) = resolved {
                 display_name = orig_name.clone();
-                full_path = format!("\\$Recycle.Bin\\{orig_name} (Asli: {orig_path})");
+                let norm = orig_path.replace('/', "\\");
+                let rel_orig = if norm.len() >= 2 && norm.as_bytes()[1] == b':' {
+                    norm[2..].trim_start_matches('\\')
+                } else {
+                    norm.trim_start_matches('\\')
+                };
+                full_path = if rel_orig.is_empty() {
+                    format!("\\$Recycle.Bin\\{orig_name}")
+                } else {
+                    format!("\\$Recycle.Bin\\{rel_orig}")
+                };
                 if let Some(del_ts) = *deleted_unix {
                     modified_unix = Some(del_ts);
                 }
@@ -1144,6 +1156,34 @@ fn load_volume_bitmap(
             Some(ClusterBitmap::new(bm_bytes))
         }
     }
+}
+
+/// Fast read-only loader for NTFS `$Bitmap` (MFT record #6) as an `AllocatedClusterMap`,
+/// enabling Deep Scan to skip all live/active OS & application clusters.
+pub fn load_ntfs_allocation_map(
+    reader: &dyn RawReader,
+) -> Option<crate::carver::AllocatedClusterMap> {
+    let mut boot_buf = [0u8; 512];
+    if reader.read_at(0, &mut boot_buf).ok()? < 512 {
+        return None;
+    }
+    let boot = NtfsBootSector::parse(&boot_buf).ok()?;
+    let mut rec0 = vec![0u8; boot.mft_record_size];
+    reader.read_at(boot.mft_byte_offset(), &mut rec0).ok()?;
+    let parsed0 = parse_mft_record(0, &mut rec0)?;
+    let mft_runs = match parsed0.unnamed_data? {
+        ParsedData::NonResident(ext) if !ext.runs.is_empty() => ext.runs,
+        _ => return None,
+    };
+    let bm = load_volume_bitmap(reader, &boot, &mft_runs)?;
+    let bits = bm.into_bytes();
+    let total_clusters = (bits.len() as u64) * 8;
+    Some(crate::carver::AllocatedClusterMap {
+        cluster_size: boot.cluster_size,
+        data_start_offset: 0,
+        total_clusters,
+        bits,
+    })
 }
 
 #[cfg(test)]

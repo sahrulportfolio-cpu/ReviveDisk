@@ -309,6 +309,7 @@ export const zh: TranslationDict = {
   "recover.summarySkipped": " — 已跳过 {count} 个损坏/TRIM 文件",
   "recover.summaryFailed": " — {count} 个失败",
   "recover.skippedLabel": "已跳过",
+  "recover.forceRecover": "强制恢复 ({count})",
   "recover.recovering": "正在验证并恢复...",
   "recover.startBtn": "开始恢复",
 

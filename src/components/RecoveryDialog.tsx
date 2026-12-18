@@ -324,7 +324,11 @@ export function RecoveryDialog({
                   className="px-4 py-2 rounded-xl border border-[#f2c98c] bg-[#fff8ee] hover:bg-[#ffefd6] text-[#9b5204] text-[13px] font-medium flex items-center gap-1.5 cursor-pointer"
                 >
                   <AlertTriangle className="w-4 h-4 text-[#d47508]" />
-                  <span>Pulihkan Paksa ({report.skipped_corrupt_count})</span>
+                  <span>
+                    {t("recover.forceRecover", {
+                      count: report.skipped_corrupt_count,
+                    })}
+                  </span>
                 </button>
               )}
               {report.recovered_count > 0 && (

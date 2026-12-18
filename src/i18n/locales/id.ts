@@ -309,6 +309,7 @@ export const id: TranslationDict = {
   "recover.summarySkipped": " — {count} file rusak/TRIM dilewati",
   "recover.summaryFailed": " — {count} gagal",
   "recover.skippedLabel": "Dilewati",
+  "recover.forceRecover": "Pulihkan Paksa ({count})",
   "recover.recovering": "Memverifikasi & memulihkan...",
   "recover.startBtn": "Mulai pemulihan",
 

@@ -307,6 +307,7 @@ export const en = {
   "recover.summarySkipped": " — {count} corrupt/TRIM skipped",
   "recover.summaryFailed": " — {count} failed",
   "recover.skippedLabel": "Skipped",
+  "recover.forceRecover": "Force Recover ({count})",
   "recover.recovering": "Verifying & recovering...",
   "recover.startBtn": "Start Recovery",
 

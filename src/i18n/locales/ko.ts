@@ -309,6 +309,7 @@ export const ko: TranslationDict = {
   "recover.summarySkipped": " — 손상/TRIM {count}개 건너뜀",
   "recover.summaryFailed": " — {count}개 실패",
   "recover.skippedLabel": "건너뜀",
+  "recover.forceRecover": "강제 복구 ({count})",
   "recover.recovering": "검증 및 복구 중...",
   "recover.startBtn": "복구 시작",
 

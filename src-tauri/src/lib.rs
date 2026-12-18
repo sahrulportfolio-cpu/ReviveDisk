@@ -22,7 +22,7 @@ struct ActiveSessionBundle {
 }
 
 struct AppState {
-    bundle: Mutex<Option<ActiveSessionBundle>>,
+    bundle: Mutex<Option<Arc<ActiveSessionBundle>>>,
     control: Arc<ScanControl>,
     disk_images: Mutex<Vec<VolumeInfo>>,
     vault: Arc<VaultManager>,
@@ -162,11 +162,11 @@ async fn start_scan(
         .bundle
         .lock()
         .map_err(|_| "Gagal menyimpan sesi scan".to_string())?;
-    *guard = Some(ActiveSessionBundle {
+    *guard = Some(Arc::new(ActiveSessionBundle {
         session,
         summary: summary.clone(),
         volume: vol_clone,
-    });
+    }));
 
     Ok(summary)
 }
@@ -209,17 +209,24 @@ async fn find_lost_partitions(
 
 #[tauri::command]
 async fn save_scan_session(path: String, state: State<'_, AppState>) -> Result<(), String> {
-    let guard = state
-        .bundle
-        .lock()
-        .map_err(|_| "Gagal mengakses sesi scan".to_string())?;
-    let bundle = guard
-        .as_ref()
-        .ok_or_else(|| "Belum ada sesi scan aktif untuk disimpan".to_string())?;
-    bundle
-        .session
-        .save_to_file(&bundle.summary, &bundle.volume, Path::new(&path))
-        .map_err(|e| e.to_string())
+    let bundle = {
+        let guard = state
+            .bundle
+            .lock()
+            .map_err(|_| "Gagal mengakses sesi scan".to_string())?;
+        guard
+            .as_ref()
+            .map(Arc::clone)
+            .ok_or_else(|| "Belum ada sesi scan aktif untuk disimpan".to_string())?
+    };
+    tokio::task::spawn_blocking(move || {
+        bundle
+            .session
+            .save_to_file(&bundle.summary, &bundle.volume, Path::new(&path))
+    })
+    .await
+    .map_err(|e| format!("Task simpan sesi gagal: {e}"))?
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -249,11 +256,11 @@ async fn load_scan_session(
         .bundle
         .lock()
         .map_err(|_| "Gagal menyimpan sesi hasil muat".to_string())?;
-    *guard = Some(ActiveSessionBundle {
+    *guard = Some(Arc::new(ActiveSessionBundle {
         session,
         summary: summary.clone(),
         volume: volume.clone(),
-    });
+    }));
 
     Ok(LoadedSessionPayload { volume, summary })
 }
@@ -263,16 +270,19 @@ async fn preview_entry(
     entry_id: u64,
     state: State<'_, AppState>,
 ) -> Result<PreviewPayload, String> {
-    let guard = state
-        .bundle
-        .lock()
-        .map_err(|_| "Gagal mengakses sesi scan".to_string())?;
-    let bundle = guard
-        .as_ref()
-        .ok_or_else(|| "Belum ada sesi scan aktif".to_string())?;
-    bundle
-        .session
-        .preview_entry(entry_id)
+    let bundle = {
+        let guard = state
+            .bundle
+            .lock()
+            .map_err(|_| "Gagal mengakses sesi scan".to_string())?;
+        guard
+            .as_ref()
+            .map(Arc::clone)
+            .ok_or_else(|| "Belum ada sesi scan aktif".to_string())?
+    };
+    tokio::task::spawn_blocking(move || bundle.session.preview_entry(entry_id))
+        .await
+        .map_err(|e| format!("Task pratinjau gagal: {e}"))?
         .map_err(|e| e.to_string())
 }
 
@@ -284,22 +294,27 @@ async fn recover_selected(
     only_verified: bool,
     state: State<'_, AppState>,
 ) -> Result<RecoveryReport, String> {
-    let guard = state
-        .bundle
-        .lock()
-        .map_err(|_| "Gagal mengakses sesi scan".to_string())?;
-    let bundle = guard
-        .as_ref()
-        .ok_or_else(|| "Belum ada sesi scan aktif".to_string())?;
-    bundle
-        .session
-        .recover_entries(
+    let bundle = {
+        let guard = state
+            .bundle
+            .lock()
+            .map_err(|_| "Gagal mengakses sesi scan".to_string())?;
+        guard
+            .as_ref()
+            .map(Arc::clone)
+            .ok_or_else(|| "Belum ada sesi scan aktif".to_string())?
+    };
+    tokio::task::spawn_blocking(move || {
+        bundle.session.recover_entries(
             &entry_ids,
             &PathBuf::from(destination_dir),
             preserve_structure,
             only_verified,
         )
-        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Task pemulihan gagal: {e}"))?
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -387,20 +402,27 @@ async fn repair_scan_entry(
     reference_path: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<RepairReport, String> {
-    let guard = state
-        .bundle
-        .lock()
-        .map_err(|_| "Gagal mengakses sesi scan".to_string())?;
-    let bundle = guard
-        .as_ref()
-        .ok_or_else(|| "Belum ada sesi scan aktif".to_string())?;
+    let bundle = {
+        let guard = state
+            .bundle
+            .lock()
+            .map_err(|_| "Gagal mengakses sesi scan".to_string())?;
+        guard
+            .as_ref()
+            .map(Arc::clone)
+            .ok_or_else(|| "Belum ada sesi scan aktif".to_string())?
+    };
     let ref_pb = reference_path
         .filter(|s| !s.trim().is_empty())
         .map(PathBuf::from);
-    bundle
-        .session
-        .extract_and_repair_entry(entry_id, Path::new(&output_path), ref_pb.as_deref())
-        .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || {
+        bundle
+            .session
+            .extract_and_repair_entry(entry_id, Path::new(&output_path), ref_pb.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Task perbaikan gagal: {e}"))?
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -489,11 +511,11 @@ async fn scan_raid_array(
         .bundle
         .lock()
         .map_err(|_| "Gagal menyimpan sesi scan RAID".to_string())?;
-    *guard = Some(ActiveSessionBundle {
+    *guard = Some(Arc::new(ActiveSessionBundle {
         session,
         summary: summary.clone(),
         volume: virtual_vol.clone(),
-    });
+    }));
 
     Ok(LoadedSessionPayload {
         volume: virtual_vol,

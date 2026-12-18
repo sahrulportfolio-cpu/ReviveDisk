@@ -11,6 +11,10 @@ impl ClusterBitmap {
         Self { bytes }
     }
 
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.bytes
+    }
+
     pub fn is_allocated(&self, lcn: u64) -> Option<bool> {
         let byte_idx = (lcn / 8) as usize;
         let bit_idx = (lcn % 8) as u8;

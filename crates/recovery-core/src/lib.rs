@@ -990,4 +990,112 @@ mod ntfs_integration_tests {
             );
         }
     }
+
+    #[test]
+    fn deep_scan_skips_live_allocated_ntfs_clusters_and_recovers_smart_named_deleted_files() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "revivedisk_unalloc_deep_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let img_path = tmp_dir.join("ntfs_unalloc.img");
+        let _ = sample_ntfs::write_sample_ntfs_image(&img_path).unwrap();
+        let mut disk = std::fs::read(&img_path).unwrap();
+
+        // Cluster 121 is marked ALLOCATED (=1) in sample_ntfs $Bitmap (simulating a live Windows OS file!).
+        // Place a valid PDF inside allocated cluster 121 -> Deep Scan MUST SKIP it!
+        let live_pdf = b"%PDF-1.7\n1 0 obj\n<< /Title (Windows Active System Manual) >>\nendobj\n%%EOF\n";
+        let alloc_off = 121 * 4096;
+        disk[alloc_off..alloc_off + live_pdf.len()].copy_from_slice(live_pdf);
+
+        // Cluster 200 is FREE/UNALLOCATED (=0) in sample_ntfs $Bitmap (and has NO MFT entry!).
+        // Place a deleted user PDF with /Title + /CreationDate -> Deep Scan MUST recover it with smart name + date + exact SHA-256!
+        let deleted_pdf = b"%PDF-1.7\n1 0 obj\n<< /Title (Proposal Bisnis 2026) /CreationDate (D:20260318114500+07'00') >>\nendobj\n%%EOF\n";
+        let free_off = 200 * 4096;
+        disk[free_off..free_off + deleted_pdf.len()].copy_from_slice(deleted_pdf);
+
+        std::fs::write(&img_path, &disk).unwrap();
+
+        let control = ScanControl::new();
+        let (session, summary) = ActiveScanSession::scan_source(
+            "unalloc_test".into(),
+            img_path.display().to_string(),
+            None,
+            true,
+            ScanMode::Deep,
+            None,
+            &control,
+            |_| {},
+        )
+        .expect("Unallocated Deep Scan failed");
+
+        assert!(
+            !summary
+                .entries
+                .iter()
+                .any(|e| e.name.contains("Windows Active System Manual")),
+            "Deep Scan MUST NOT carve files residing in live allocated NTFS clusters!"
+        );
+
+        let recovered_pdf = summary
+            .entries
+            .iter()
+            .find(|e| e.name == "Proposal Bisnis 2026.pdf")
+            .expect("Expected smart-named deleted PDF from unallocated cluster");
+        assert!(
+            recovered_pdf.modified_unix.is_some(),
+            "Expected recovered timestamp from PDF /CreationDate"
+        );
+        assert!(!recovered_pdf.is_system_noise);
+
+        let out_dir = tmp_dir.join("out");
+        let rep = session
+            .recover_entries(&[recovered_pdf.id], &out_dir, false, true)
+            .expect("Recovery failed");
+        assert_eq!(rep.recovered_count, 1);
+        assert_eq!(rep.files[0].sha256, hex::encode(Sha256::digest(deleted_pdf)));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn recycle_bin_restore_preserves_original_extension_and_folder_structure() {
+        // Verify that restored Recycle Bin paths (`\$Recycle.Bin\Video\Liburan_Bali.mp4`)
+        // keep the exact `.mp4` extension when recovered with `preserve_structure = true`
+        // and are NOT flagged as system noise.
+        let mut entry = RecoveredEntry {
+            id: 1,
+            mft_record: 42,
+            name: "Liburan_Bali.mp4".into(),
+            full_path: r"\$Recycle.Bin\Video\Liburan_Bali.mp4".into(),
+            extension: "mp4".into(),
+            category: FileCategory::Videos,
+            size: 2_500_000,
+            is_deleted: true,
+            is_directory: false,
+            is_resident: false,
+            created_unix: Some(1_760_000_000),
+            modified_unix: Some(1_760_000_000),
+            recovery_chance: RecoveryChance::High,
+            overwritten_clusters: 0,
+            total_clusters: 611,
+            source_method: "NTFS MFT".into(),
+            is_system_noise: false,
+            relevance_score: 0,
+            integrity: IntegrityStatus::Verified,
+            integrity_note: None,
+        };
+        relevance::classify_and_score_entry(&mut entry);
+        assert!(
+            !entry.is_system_noise,
+            "Restored Recycle Bin personal video must NOT be flagged as noise"
+        );
+        let rel = io::safety::sanitize_relative_path(&entry.full_path, &entry.name);
+        assert_eq!(
+            rel.extension().and_then(|s| s.to_str()),
+            Some("mp4"),
+            "Extension must stay intact when preserving Recycle Bin folder structure"
+        );
+    }
 }

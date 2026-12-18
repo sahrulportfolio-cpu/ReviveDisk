@@ -1,8 +1,9 @@
 pub mod extended;
+pub mod metadata;
 
 pub use extended::SUPPORTED_CARVE_FORMAT_COUNT;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Instant;
@@ -17,6 +18,79 @@ use crate::types::{
     FileCategory, IntegrityStatus, RecoveredEntry, RecoveryChance, ScanProgress,
 };
 use crate::validator::is_all_zero;
+
+/// Compact 1-bit-per-cluster allocation map extracted from a live filesystem (`NTFS $Bitmap`,
+/// `FAT32 FAT`, `exFAT Allocation Bitmap`, or `ext4` block bitmaps).
+///
+/// Bit `1` = currently allocated by a live/active OS or user file (SKIP during Deep Carving so
+/// active Windows DLLs, EXEs, browser caches, and game assets are NEVER falsely carved as deleted!).
+/// Bit `0` = unallocated/free cluster where deleted files physically reside (SCAN!).
+#[derive(Debug, Clone)]
+pub struct AllocatedClusterMap {
+    pub cluster_size: u64,
+    pub data_start_offset: u64,
+    pub total_clusters: u64,
+    pub bits: Vec<u8>,
+}
+
+impl AllocatedClusterMap {
+    /// Returns `true` if the byte offset lies in reserved filesystem metadata or an allocated cluster.
+    #[inline]
+    pub fn is_offset_allocated(&self, byte_offset: u64) -> bool {
+        if self.cluster_size == 0 {
+            return false;
+        }
+        if byte_offset < self.data_start_offset {
+            return true;
+        }
+        let cluster_idx = (byte_offset - self.data_start_offset) / self.cluster_size;
+        if cluster_idx >= self.total_clusters {
+            return false;
+        }
+        let byte_idx = (cluster_idx / 8) as usize;
+        let bit_idx = (cluster_idx % 8) as u8;
+        match self.bits.get(byte_idx) {
+            Some(&b) => ((b >> bit_idx) & 1) != 0,
+            None => false,
+        }
+    }
+
+    /// Fast coarse check: returns `true` when every cluster overlapping `[start_byte, start_byte + len_bytes)`
+    /// is allocated, allowing Deep Scan to skip entire 16 MiB chunks with ZERO disk I/O.
+    pub fn is_range_fully_allocated(&self, start_byte: u64, len_bytes: u64) -> bool {
+        if self.cluster_size == 0 || len_bytes == 0 {
+            return false;
+        }
+        let end_byte = start_byte.saturating_add(len_bytes).saturating_sub(1);
+        if end_byte < self.data_start_offset {
+            return true;
+        }
+        let eff_start = start_byte.max(self.data_start_offset);
+        let first_c = (eff_start - self.data_start_offset) / self.cluster_size;
+        let last_c = (end_byte - self.data_start_offset) / self.cluster_size;
+        if last_c >= self.total_clusters {
+            return false;
+        }
+        let mut c = first_c;
+        while c <= last_c {
+            if c % 8 == 0 && c + 7 <= last_c {
+                let b_idx = (c / 8) as usize;
+                if self.bits.get(b_idx).copied().unwrap_or(0) != 0xFF {
+                    return false;
+                }
+                c += 8;
+            } else {
+                let b_idx = (c / 8) as usize;
+                let bit = (c % 8) as u8;
+                if ((self.bits.get(b_idx).copied().unwrap_or(0) >> bit) & 1) == 0 {
+                    return false;
+                }
+                c += 1;
+            }
+        }
+        true
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CarvedInternalEntry {
@@ -171,6 +245,24 @@ pub fn scan_deep_carve_with_dedup<F>(
 where
     F: FnMut(ScanProgress),
 {
+    scan_deep_carve_with_alloc(reader, control, skip_sorted_offsets, None, start_id, on_progress)
+}
+
+/// Full-featured multithreaded Deep Scan entry point that optionally restricts carving strictly
+/// to unallocated/free clusters (`alloc_map = Some(...)`) so active Windows/system/app files are
+/// never falsely carved, and extracts smart internal metadata (EXIF/PDF/DOCX/ID3/MP4) for names
+/// and original timestamps.
+pub fn scan_deep_carve_with_alloc<F>(
+    reader: &Arc<dyn RawReader>,
+    control: &ScanControl,
+    skip_sorted_offsets: &[u64],
+    alloc_map: Option<&AllocatedClusterMap>,
+    start_id: u64,
+    on_progress: &mut F,
+) -> Result<CarvedScanSession>
+where
+    F: FnMut(ScanProgress),
+{
     let start_time = Instant::now();
     let total_size = reader.size();
     let step_align = 512usize;
@@ -182,6 +274,7 @@ where
     let mut entries: Vec<CarvedInternalEntry> = Vec::new();
     let mut entries_by_id: HashMap<u64, usize> = HashMap::new();
     let mut type_counters: HashMap<&'static str, u64> = HashMap::new();
+    let mut used_names_lower: HashSet<String> = HashSet::new();
 
     let mut pos = 0u64;
     let mut skip_until_offset = 0u64;
@@ -192,6 +285,37 @@ where
         control.check()?;
 
         let to_read = (total_size - pos).min(CHUNK_SIZE as u64) as usize;
+
+        // Ultra-fast skip: if every cluster in this 16 MiB window belongs to live/active files,
+        // skip the entire disk read!
+        if let Some(amap) = alloc_map {
+            if amap.is_range_fully_allocated(pos, to_read as u64) {
+                pos = pos.saturating_add(to_read as u64).max(skip_until_offset);
+                if pos.saturating_sub(last_report_pos) >= 16 * 1024 * 1024 || pos >= total_size {
+                    last_report_pos = pos;
+                    let pct = if total_size > 0 {
+                        ((pos as f64 / total_size as f64) * 100.0).min(99.5) as f32
+                    } else {
+                        100.0
+                    };
+                    on_progress(ScanProgress {
+                        phase: format!(
+                            "Deep Scan ruang terhapus ({:.1} MB / {:.1} MB)...",
+                            pos as f64 / (1024.0 * 1024.0),
+                            total_size as f64 / (1024.0 * 1024.0)
+                        ),
+                        scanned_records: pos / step_align_u64,
+                        total_records: total_sectors,
+                        found_deleted: entries.len() as u64,
+                        found_active: 0,
+                        percent: pct,
+                        elapsed_ms: start_time.elapsed().as_millis() as u64,
+                    });
+                }
+                continue;
+            }
+        }
+
         let read_n = reader.read_at(pos, &mut chunk[..to_read])?;
         if read_n < 16 {
             break;
@@ -203,6 +327,12 @@ where
             .into_par_iter()
             .filter_map(|s| {
                 let local = s * step_align;
+                let abs_off = pos + local as u64;
+                if let Some(amap) = alloc_map {
+                    if amap.is_offset_allocated(abs_off) {
+                        return None;
+                    }
+                }
                 let end = read_n.min(local + 64);
                 if end - local >= 16 && is_candidate_magic(&chunk[local..end]) {
                     Some(local)
@@ -233,15 +363,27 @@ where
                 let count = type_counters.entry(hit.ext).or_insert(0);
                 *count += 1;
                 let id = start_id + (entries.len() as u64);
-                let name = format!("carved_{:05}.{}", *count, hit.ext);
                 let cat = FileCategory::from_extension(hit.ext);
+                let meta = metadata::extract_file_metadata(
+                    reader.as_ref(),
+                    abs_offset,
+                    hit.size,
+                    hit.ext,
+                );
+                let name = metadata::build_smart_carved_name(
+                    &meta,
+                    hit.ext,
+                    cat,
+                    *count,
+                    &mut used_names_lower,
+                );
                 let folder = match cat {
-                    FileCategory::Pictures => "Gambar",
-                    FileCategory::Videos => "Video",
-                    FileCategory::Documents => "Dokumen",
+                    FileCategory::Pictures => "Pictures",
+                    FileCategory::Videos => "Videos",
+                    FileCategory::Documents => "Documents",
                     FileCategory::Audio => "Audio",
-                    FileCategory::Archives => "Arsip",
-                    FileCategory::Other => "Lainnya",
+                    FileCategory::Archives => "Archives",
+                    FileCategory::Other => "Other",
                 };
                 let full_path = format!("\\DeepScan\\{folder}\\{name}");
 
@@ -256,8 +398,8 @@ where
                     is_deleted: true,
                     is_directory: false,
                     is_resident: false,
-                    created_unix: None,
-                    modified_unix: None,
+                    created_unix: meta.timestamp_unix,
+                    modified_unix: meta.timestamp_unix,
                     recovery_chance: RecoveryChance::High,
                     overwritten_clusters: 0,
                     total_clusters: (hit.size + 4095) / 4096,
@@ -292,9 +434,14 @@ where
             } else {
                 100.0
             };
+            let phase_prefix = if alloc_map.is_some() {
+                "Deep Scan ruang terhapus"
+            } else {
+                "Deep Scan multithread"
+            };
             on_progress(ScanProgress {
                 phase: format!(
-                    "Deep Scan multithread ({:.1} MB / {:.1} MB)...",
+                    "{phase_prefix} ({:.1} MB / {:.1} MB)...",
                     pos as f64 / (1024.0 * 1024.0),
                     total_size as f64 / (1024.0 * 1024.0)
                 ),

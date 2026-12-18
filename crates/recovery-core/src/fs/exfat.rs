@@ -264,6 +264,28 @@ impl ExFatTable {
     }
 }
 
+/// Builds an `AllocatedClusterMap` from the exFAT Allocation Bitmap (`0x81`) so Deep Scan
+/// skips all live/active clusters and scans only unallocated space.
+pub fn load_exfat_allocation_map(
+    reader: &dyn RawReader,
+) -> Option<crate::carver::AllocatedClusterMap> {
+    let mut boot_buf = [0u8; 512];
+    if reader.read_at(0, &mut boot_buf).ok()? < 512 {
+        return None;
+    }
+    let boot = ExFatBootSector::parse(&boot_buf).ok()?;
+    let fat = ExFatTable::load(reader, &boot).ok()?;
+    let root_bytes = read_directory_bytes(reader, &boot, &fat, boot.root_dir_cluster, false, 0).ok()?;
+    let bits = load_exfat_bitmap(reader, &boot, &root_bytes)?;
+    let total = (boot.cluster_count as u64).min((bits.len() as u64) * 8);
+    Some(crate::carver::AllocatedClusterMap {
+        cluster_size: boot.cluster_size,
+        data_start_offset: boot.cluster_heap_offset,
+        total_clusters: total,
+        bits,
+    })
+}
+
 /// Scans an exFAT volume for active and deleted files (preserving full UTF-16 names and
 /// evaluating deleted cluster integrity via the exFAT Allocation Bitmap).
 pub fn scan_exfat<F>(

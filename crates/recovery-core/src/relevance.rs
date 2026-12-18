@@ -2,9 +2,10 @@ use std::cmp::Ordering;
 
 use crate::types::{FileCategory, IntegrityStatus, RecoveredEntry, RecoveryChance};
 
-/// Path segments (case-insensitive) that belong to Windows OS, application caches, or build artifacts.
+/// Path segments (case-insensitive) that belong to Windows OS, application caches, games, or build artifacts.
 const NOISE_PATH_SEGMENTS: &[&str] = &[
     "windows",
+    "windowsapps",
     "programdata",
     "appdata",
     "program files",
@@ -14,9 +15,32 @@ const NOISE_PATH_SEGMENTS: &[&str] = &[
     "$extend",
     "$windows.~bt",
     "$windows.~ws",
+    "$sysreset",
     "msocache",
     "winsxs",
     "prefetch",
+    "softwaredistribution",
+    "driverstore",
+    "drivers",
+    "assembly",
+    "installer",
+    "package cache",
+    "servicing",
+    "catroot",
+    "catroot2",
+    "recovery",
+    "boot",
+    "efi",
+    "temp",
+    "tmp",
+    "cache",
+    "caches",
+    "logs",
+    "telemetry",
+    "wer",
+    "minidump",
+    "livekernelreports",
+    "onedrivetemp",
     "node_modules",
     ".git",
     ".hg",
@@ -30,6 +54,11 @@ const NOISE_PATH_SEGMENTS: &[&str] = &[
     ".nuget",
     ".gradle",
     ".m2",
+    ".vscode",
+    ".cursor",
+    ".gemini",
+    ".agents",
+    ".docker",
     "cache2",
     "code cache",
     "gpucache",
@@ -38,15 +67,37 @@ const NOISE_PATH_SEGMENTS: &[&str] = &[
     "shadercache",
     "webcache",
     "crashdumps",
+    "steamapps",
+    "epic games",
+    "riot games",
+    "xboxgames",
+    "ea games",
+    "ubisoft",
+    "microsoft",
+    "edge",
+    "chrome",
+    "chromium",
+    "firefox",
+    "mozilla",
+    "nvidia",
+    "amd",
+    "intel",
+    "redist",
+    "directx",
+    "vcredist",
 ];
 
-/// Extensions that are overwhelmingly OS internals, caches, binaries, or temporary artifacts.
+/// Extensions that are overwhelmingly OS internals, caches, dumps, binaries, fonts, or forensic artifacts.
 const NOISE_EXTENSIONS: &[&str] = &[
     "tmp",
     "temp",
     "log",
     "etl",
     "evtx",
+    "regf",
+    "dmp",
+    "mdmp",
+    "hdmp",
     "pf",
     "dll",
     "sys",
@@ -62,13 +113,23 @@ const NOISE_EXTENSIONS: &[&str] = &[
     "mst",
     "exe",
     "com",
+    "elf",
+    "dex",
+    "class",
+    "wasm",
+    "pcap",
+    "pcapng",
+    "chm",
     "ini",
     "inf",
     "reg",
     "dat",
+    "db",
     "db-wal",
     "db-shm",
     "db-journal",
+    "sqlite",
+    "sqlite3",
     "sqlite-wal",
     "sqlite-shm",
     "ldb",
@@ -99,12 +160,19 @@ const NOISE_EXTENSIONS: &[&str] = &[
     "cur",
     "ani",
     "fon",
+    "ttf",
+    "otf",
+    "woff",
+    "woff2",
     "nls",
     "pak",
     "asar",
     "vdf",
     "blf",
     "regtrans-ms",
+    "xml",
+    "vhd",
+    "qcow2",
 ];
 
 /// Exact filenames (case-insensitive) generated automatically by Windows.
@@ -172,10 +240,11 @@ pub fn classify_and_score_entry(entry: &mut RecoveredEntry) {
     let in_recycle_bin = dir_segments
         .iter()
         .any(|seg| *seg == "$recycle.bin" || seg.starts_with("$recycle.bin"));
-    let is_recycle_restored = in_recycle_bin && path_lower.contains("(asli:");
+    let is_recycle_meta = in_recycle_bin && name_lower.starts_with("$i");
+    let is_recycle_restored = in_recycle_bin && !is_recycle_meta && !name_lower.starts_with("$r");
     let is_recycle_data = (in_recycle_bin && name_lower.starts_with("$r")) || is_recycle_restored;
 
-    let is_meta_dollar_name = name_lower.starts_with('$') && !is_recycle_data;
+    let is_meta_dollar_name = (name_lower.starts_with('$') && !is_recycle_data) || is_recycle_meta;
     let is_office_lock = name_lower.starts_with("~$");
     let is_exact_noise_name = NOISE_EXACT_NAMES.contains(&name_lower.as_str())
         || name_lower.starts_with("ntuser.dat")
@@ -183,13 +252,16 @@ pub fn classify_and_score_entry(entry: &mut RecoveredEntry) {
         || name_lower.starts_with("iconcache")
         || name_lower.starts_with("thumbcache");
 
-    let is_noise_ext = !ext_lower.is_empty() && NOISE_EXTENSIONS.contains(&ext_lower.as_str());
+    let is_deep_carved = entry.source_method.contains("Deep Scan");
+    let is_noise_ext = !ext_lower.is_empty()
+        && (NOISE_EXTENSIONS.contains(&ext_lower.as_str())
+            || (is_deep_carved && matches!(ext_lower.as_str(), "svg" | "gz" | "zst" | "lz4" | "bz2" | "xz")));
 
-    // Tiny media files (< 5 KB images, < 16 KB videos, < 8 KB audio) are almost always UI icons/thumbs.
+    // Tiny media files are almost always UI icons, browser sprites, or app thumbnails.
     let is_tiny_media = match entry.category {
-        FileCategory::Pictures => entry.size < 5 * 1024,
-        FileCategory::Videos => entry.size < 16 * 1024,
-        FileCategory::Audio => entry.size < 8 * 1024,
+        FileCategory::Pictures => entry.size < if is_deep_carved { 8 * 1024 } else { 5 * 1024 },
+        FileCategory::Videos => entry.size < if is_deep_carved { 32 * 1024 } else { 16 * 1024 },
+        FileCategory::Audio => entry.size < if is_deep_carved { 16 * 1024 } else { 8 * 1024 },
         _ => false,
     };
 

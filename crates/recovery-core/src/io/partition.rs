@@ -305,21 +305,31 @@ where
                                 mft_verified: true,
                             });
                         }
-                    } else if let Some(cand_start) = sec_offset.checked_sub(part_len) {
-                        // NTFS Backup Boot Sector sits at `part_start + total_sectors * bps`!
-                        let backup_mft_off = cand_start.saturating_add(bpb.mft_byte_offset());
-                        let backup_ok = backup_mft_off + 4 <= total_size
-                            && reader.read_at(backup_mft_off, &mut mft_sig).unwrap_or(0) == 4
-                            && &mft_sig == b"FILE";
-                        if backup_ok && seen_starts.insert((cand_start, "NTFS".to_string())) {
-                            results.push(LostPartition {
-                                offset_bytes: cand_start,
-                                length_bytes: part_len.min(total_size - cand_start),
-                                fs_type: "NTFS".to_string(),
-                                via_backup_boot: true,
-                                is_listed_in_table: active_offsets.contains(&cand_start),
-                                mft_verified: true,
-                            });
+                    } else {
+                        // NTFS Backup Boot Sector sits either at `part_start + total_sectors * bps`
+                        // (Windows Format where BPB total_sectors = N - 1) OR at
+                        // `part_start + (total_sectors - 1) * bps` (mkfs.ntfs / some imagers where total_sectors = N).
+                        let bps = bpb.bytes_per_sector as u64;
+                        let candidates_start = [
+                            sec_offset.checked_sub(part_len),
+                            sec_offset.checked_sub(part_len.saturating_sub(bps)),
+                        ];
+                        for cand_start in candidates_start.into_iter().flatten() {
+                            let backup_mft_off = cand_start.saturating_add(bpb.mft_byte_offset());
+                            let backup_ok = backup_mft_off + 4 <= total_size
+                                && reader.read_at(backup_mft_off, &mut mft_sig).unwrap_or(0) == 4
+                                && &mft_sig == b"FILE";
+                            if backup_ok && seen_starts.insert((cand_start, "NTFS".to_string())) {
+                                results.push(LostPartition {
+                                    offset_bytes: cand_start,
+                                    length_bytes: part_len.min(total_size - cand_start),
+                                    fs_type: "NTFS".to_string(),
+                                    via_backup_boot: true,
+                                    is_listed_in_table: active_offsets.contains(&cand_start),
+                                    mft_verified: true,
+                                });
+                                break;
+                            }
                         }
                     }
                 }

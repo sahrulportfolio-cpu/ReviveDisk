@@ -153,11 +153,15 @@ pub fn write_sample_ntfs_image(path: &Path) -> Result<Vec<SampleFileManifest>> {
     img[3..11].copy_from_slice(b"NTFS    ");
     img[0x0B..0x0D].copy_from_slice(&512u16.to_le_bytes());
     img[0x0D] = 8;
-    img[0x28..0x30].copy_from_slice(&((total_clusters * 8) as u64).to_le_bytes());
+    img[0x28..0x30].copy_from_slice(&((total_clusters * 8 - 1) as u64).to_le_bytes());
     img[0x30..0x38].copy_from_slice(&4u64.to_le_bytes()); // $MFT at LCN 4
     img[0x40] = (-10i8) as u8; // 1024B MFT records
     img[0x1FE] = 0x55;
     img[0x1FF] = 0xAA;
+    // Write authentic NTFS Backup Boot Sector in the last sector of the volume
+    let boot_copy = img[0..512].to_vec();
+    let last_sec = img.len() - 512;
+    img[last_sec..].copy_from_slice(&boot_copy);
 
     let mft_base = 4 * cluster_size;
     // $MFT uses 16 clusters (64 records)
