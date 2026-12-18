@@ -1,0 +1,9 @@
+[package]
+name = "recovery-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+recovery-core = { path = "../recovery-core" }
+anyhow.workspace = true
+clap = { version = "4.5", features = ["derive"] }

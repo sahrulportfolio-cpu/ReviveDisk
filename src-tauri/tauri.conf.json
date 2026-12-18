@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ReviveDisk",
+  "version": "1.0.0",
+  "identifier": "com.revivedisk.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "ReviveDisk — Windows Data Recovery & Repair",
+        "width": 1260,
+        "height": 820,
+        "minWidth": 980,
+        "minHeight": 640,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis"],
+    "publisher": "ReviveDisk",
+    "shortDescription": "Aplikasi pemulihan data & perbaikan video/dokumen Windows",
+    "longDescription": "ReviveDisk adalah aplikasi pemulihan data read-only untuk Windows (NTFS, FAT32, exFAT, ext4, HFS+, APFS, ReFS, BitLocker), Advanced Camera Recovery, S.M.A.R.T. Disk Health Monitor, serta perbaikan video dan dokumen rusak.",
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "both"
+      }
+    }
+  }
+}

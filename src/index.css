@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+:root {
+  /* ReviveDisk Icon-Harmonized Light Palette */
+  --bg-frame: #f1f6fc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f6faff;
+  --border-soft: #dce7f3;
+  --border-strong: #c4d7eb;
+
+  --ink-primary: #102336;
+  --ink-secondary: #526a82;
+  --ink-muted: #7d94ab;
+
+  /* Primary Brand Azure (from ReviveDisk icon background) */
+  --brand-azure: #0086e6;
+  --brand-azure-light: #00a8f3;
+  --brand-azure-hover: #006ec4;
+  --brand-azure-tint: #eaf5ff;
+
+  /* Recovery Emerald-Aqua (from ReviveDisk icon circular arrow) */
+  --brand-emerald: #0ea882;
+  --brand-emerald-tint: #e8f8f3;
+
+  /* Brand Amber-Orange (from ReviveDisk icon center emblem) */
+  --brand-amber: #f5820d;
+  --brand-amber-hover: #da6f04;
+  --brand-amber-tint: #fff6eb;
+
+  --status-danger: #d63649;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-frame);
+  color: var(--ink-primary);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-tech {
+  font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+}
+
+.btn-brand-primary {
+  background: linear-gradient(135deg, #0098f0 0%, #0077dc 100%);
+  box-shadow: 0 2px 8px rgba(0, 126, 224, 0.28);
+  transition: filter 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+.btn-brand-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow: 0 4px 12px rgba(0, 126, 224, 0.36);
+}
+
+.btn-brand-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.btn-brand-primary:disabled {
+  background: #a9cbe8;
+  box-shadow: none;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c7d8ea;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9db9d6;
+}

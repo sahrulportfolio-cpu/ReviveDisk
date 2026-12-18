@@ -1,0 +1,21 @@
+# Build & dependency caches
+/target/
+/node_modules/
+/dist/
+/src-tauri/target/
+/src-tauri/gen/
+
+# Test fixtures & recovered outputs (avoid committing large disk images)
+/test-fixtures/
+*.img
+*.vhd
+*.vhdx
+*.dd
+
+# Prebuilt local binaries (rebuildable via cargo build --release)
+/bin/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
