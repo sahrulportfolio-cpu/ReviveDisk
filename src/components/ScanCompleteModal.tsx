@@ -1,4 +1,5 @@
 import {
+  Ban,
   CalendarClock,
   CheckCircle2,
   Clock,
@@ -9,6 +10,7 @@ import {
 import { useI18n } from "../i18n";
 import type { ScanSummary, VolumeInfo } from "../types";
 import { formatRelativeAge, formatUnixDateLong } from "../utils/format";
+import { summarizeScanHonesty } from "../utils/honesty";
 
 interface ScanCompleteModalProps {
   volume: VolumeInfo;
@@ -29,6 +31,9 @@ export function ScanCompleteModal({
     summary.oldest_verified_unix ?? summary.oldest_deleted_unix;
   const hasDateInfo = primaryOldest !== null && primaryOldest > 0;
   const relativeAge = hasDateInfo ? formatRelativeAge(primaryOldest, t) : "";
+  const honesty = summarizeScanHonesty(summary.entries);
+  const allDeletedImpossible =
+    honesty.totalDeleted > 0 && honesty.impossibleCount === honesty.totalDeleted;
 
   return (
     <div
@@ -157,6 +162,34 @@ export function ScanCompleteModal({
               </div>
             </div>
           </div>
+
+          {allDeletedImpossible && (
+            <div className="rounded-xl border border-[#ebaeb4] bg-[#fff4f5] p-3.5 flex items-start gap-2.5 text-[12px] text-[#7a1922]">
+              <Ban className="w-4 h-4 text-[#d63649] shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-semibold text-[#8f1824]">
+                  {t("honesty.scanSummaryAllImpossibleTitle")}
+                </div>
+                <p className="leading-relaxed">
+                  {t("honesty.scanSummaryAllImpossibleDesc", {
+                    count: honesty.impossibleCount.toLocaleString(locale),
+                  })}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {!allDeletedImpossible && honesty.impossibleCount > 0 && (
+            <div className="rounded-xl border border-[#f3d1d5] bg-[#fff8f8] px-3.5 py-2.5 flex items-start gap-2 text-[12px] text-[#8a212b]">
+              <Ban className="w-3.5 h-3.5 text-[#d63649] shrink-0 mt-0.5" />
+              <span className="leading-relaxed">
+                {t("honesty.scanSummarySomeImpossible", {
+                  count: honesty.impossibleCount.toLocaleString(locale),
+                  total: honesty.totalDeleted.toLocaleString(locale),
+                })}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Modal Footer */}

@@ -34,6 +34,138 @@ struct SystemStatus {
     system_drive: String,
     desktop_path: Option<String>,
     documents_path: Option<String>,
+    app_version: String,
+    os_info: String,
+}
+
+#[derive(Serialize)]
+struct CrashLogPayload {
+    feature: String,
+    message: String,
+    details: String,
+    timestamp_utc: String,
+}
+
+fn crash_log_path() -> PathBuf {
+    let base = std::env::var("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
+    base.join("ReviveDisk").join("last_crash.log")
+}
+
+fn sanitize_crash_text(input: &str) -> String {
+    let mut out = input.to_string();
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        if !profile.is_empty() {
+            out = out.replace(&profile, "C:\\Users\\<USER>");
+            let lower_p = profile.to_ascii_lowercase();
+            if lower_p != profile {
+                // Case-insensitive basic replacement for common Windows paths
+                let fwd = profile.replace('\\', "/");
+                out = out.replace(&fwd, "C:/Users/<USER>");
+            }
+        }
+    }
+    if let Ok(user) = std::env::var("USERNAME") {
+        if user.len() >= 3 {
+            out = out.replace(&format!("\\{user}\\"), "\\<USER>\\");
+            out = out.replace(&format!("/{user}/"), "/<USER>/");
+        }
+    }
+    out
+}
+
+fn install_panic_hook() {
+    let prev_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "Unexpected Rust panic".to_string()
+        };
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "unknown location".to_string());
+        let bt = std::backtrace::Backtrace::capture();
+        let details = sanitize_crash_text(&format!(
+            "Location: {location}\nVersion: {}\nOS: {} ({})\nBacktrace:\n{bt}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ));
+        let clean_msg = sanitize_crash_text(&msg);
+        let ts = chrono::Utc::now().to_rfc3339();
+        let payload = serde_json::json!({
+            "feature": "Rust Backend Panic",
+            "message": clean_msg,
+            "details": details,
+            "timestamp_utc": ts,
+        });
+        let path = crash_log_path();
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&path, payload.to_string());
+        prev_hook(info);
+    }));
+}
+
+#[tauri::command]
+fn take_last_crash_log() -> Option<CrashLogPayload> {
+    let path = crash_log_path();
+    let content = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    let val: serde_json::Value = serde_json::from_str(&content).ok()?;
+    Some(CrashLogPayload {
+        feature: val
+            .get("feature")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Rust Backend Panic")
+            .to_string(),
+        message: val
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Unexpected crash")
+            .to_string(),
+        details: val
+            .get("details")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        timestamp_utc: val
+            .get("timestamp_utc")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+    })
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    // Strictly allow only ReviveDisk GitHub URLs for security
+    const ALLOWED_PREFIX: &str = "https://github.com/sahrulportfolio-cpu/ReviveDisk";
+    if !url.starts_with(ALLOWED_PREFIX) {
+        return Err("URL eksternal tidak diizinkan.".to_string());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", &url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("Gagal membuka browser: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        Err("Unsupported OS".to_string())
+    }
 }
 
 #[derive(Serialize)]
@@ -70,6 +202,8 @@ fn get_system_status() -> SystemStatus {
         system_drive,
         desktop_path,
         documents_path,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        os_info: format!("Windows ({})", std::env::consts::ARCH),
     }
 }
 
@@ -652,6 +786,8 @@ async fn build_winpe_media(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    install_panic_hook();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
@@ -662,6 +798,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_system_status,
+            take_last_crash_log,
+            open_external_url,
             relaunch_admin,
             open_folder,
             list_volumes,

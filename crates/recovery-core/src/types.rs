@@ -114,6 +114,39 @@ pub enum IntegrityStatus {
     Unchecked,
 }
 
+/// Honest, evidence-based recoverability verdict communicated directly to the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RecoveryVerdict {
+    /// Structurally verified intact on disk — safe to recover.
+    Recoverable,
+    /// Partially damaged container/structure, but real payload bytes remain — repair may help.
+    Repairable,
+    /// Sectors zero-filled by SSD TRIM / wipe — physically impossible to recover by any software.
+    ImpossibleTrim,
+    /// Clusters reallocated and completely overwritten by other data — physically impossible.
+    ImpossibleOverwritten,
+    /// File has 0 bytes or no allocated data runs — nothing exists to recover.
+    ImpossibleEmpty,
+    /// File is encrypted (EFS / BitLocker) without keys — impossible to decrypt without original key.
+    ImpossibleEncrypted,
+    /// Not deeply verified or format without strict container signature.
+    #[default]
+    Uncertain,
+}
+
+impl RecoveryVerdict {
+    pub fn is_impossible(self) -> bool {
+        matches!(
+            self,
+            Self::ImpossibleTrim
+                | Self::ImpossibleOverwritten
+                | Self::ImpossibleEmpty
+                | Self::ImpossibleEncrypted
+        )
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DataRun {
     /// None represents a sparse (all-zero) cluster run

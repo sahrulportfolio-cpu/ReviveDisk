@@ -483,6 +483,36 @@ export const en = {
   "vault.restoredMsg": "Restored & SHA-256 verified: {path}",
   "vault.badgeDeleted": "Deleted on Disk",
   "vault.badgeProtected": "Protected",
+
+  // GitHub Error & Crash Reporter
+  "errorReport.title": "A Feature Encountered an Error",
+  "errorReport.crashTitle": "ReviveDisk Recovered from an Unexpected Crash",
+  "errorReport.subtitle": "Send this diagnostic log directly to GitHub so the developer can investigate and fix the issue.",
+  "errorReport.featureLabel": "Feature",
+  "errorReport.viewLog": "Inspect sanitized log details",
+  "errorReport.privacyNote": "Privacy protected: Windows usernames and personal paths are automatically masked before sending.",
+  "errorReport.dontShowAgain": "Don't show this specific error again during this session",
+  "errorReport.copyLog": "Copy Log",
+  "errorReport.copied": "Copied!",
+  "errorReport.sendGitHub": "Report to GitHub",
+
+  // System Honesty Verdict
+  "honesty.badgeImpossible": "Impossible to Recover",
+  "honesty.badgeRepairable": "Damaged · Repair Possible",
+  "honesty.impossibleTitle": "Honest Verdict: Impossible to Recover",
+  "honesty.impossibleStatement": "This file cannot be recovered — even commercial or professional data recovery software will not be able to restore it.",
+  "honesty.reasonTrim": "The physical disk sectors are completely zero-filled (0x00), typically permanently erased by SSD TRIM. The original bytes no longer exist on the drive.",
+  "honesty.reasonOverwritten": "The disk clusters previously holding this file have already been overwritten by newer data. Once overwritten, the original binary data is permanently gone.",
+  "honesty.reasonEmpty": "This file record is 0 bytes with no allocated data clusters on disk, so there is no content left to extract.",
+  "honesty.reasonEncrypted": "This file is encrypted (Windows EFS / BitLocker). Without the original encryption key or certificate, decrypting it is mathematically impossible.",
+  "honesty.vaultTip": "Tip for the future: Enable Recovery Vault in ReviveDisk to protect important folders against permanent SSD TRIM loss.",
+  "honesty.repairableTitle": "Partially Damaged — Repair May Help",
+  "honesty.repairableDesc": "Part of the file structure is missing or damaged, but real data bytes still exist on disk. Try the 1-click Extract & Repair tool.",
+  "honesty.scanSummaryAllImpossibleTitle": "Honest Notice: Deleted Files on This Drive Are Unrecoverable",
+  "honesty.scanSummaryAllImpossibleDesc": "All {count} deleted files found have zeroed or overwritten sectors (likely SSD TRIM). Even paid professional recovery tools cannot restore data whose physical sectors are already gone.",
+  "honesty.scanSummarySomeImpossible": "{count} of {total} deleted files are physically unrecoverable (zeroed by SSD TRIM or overwritten) — even professional tools cannot restore them.",
+  "honesty.recoverWarningTitle": "{count} selected file(s) are physically impossible to recover",
+  "honesty.recoverWarningDesc": "Their disk sectors are already wiped (SSD TRIM) or overwritten. Even professional recovery software cannot restore them — keep 'Only recover verified intact files' enabled to skip empty/broken outputs.",
 } as const;
 
 export type TranslationKey = keyof typeof en;

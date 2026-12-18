@@ -2,6 +2,7 @@ import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
+  Ban,
   CheckCircle2,
   ExternalLink,
   FolderOpen,
@@ -18,6 +19,7 @@ interface RecoveryDialogProps {
   volume: VolumeInfo;
   selectedCount: number;
   selectedBytes: number;
+  impossibleSelectedCount?: number;
   recovering: boolean;
   report: RecoveryReport | null;
   error: string | null;
@@ -34,6 +36,7 @@ export function RecoveryDialog({
   volume,
   selectedCount,
   selectedBytes,
+  impossibleSelectedCount = 0,
   recovering,
   report,
   error,
@@ -116,6 +119,22 @@ export function RecoveryDialog({
                   })}
                 </span>
               </div>
+
+              {impossibleSelectedCount > 0 && (
+                <div className="rounded-xl border border-[#ebaeb4] bg-[#fff4f5] px-3.5 py-3 flex items-start gap-2.5 text-[12px] text-[#7a1922]">
+                  <Ban className="w-4 h-4 text-[#d63649] shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold text-[#8f1824]">
+                      {t("honesty.recoverWarningTitle", {
+                        count: impossibleSelectedCount,
+                      })}
+                    </div>
+                    <p className="leading-relaxed">
+                      {t("honesty.recoverWarningDesc")}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <label className="block text-[13px] font-medium text-[#14202b]">

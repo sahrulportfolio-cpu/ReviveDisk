@@ -5,6 +5,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, Settings, Shield } from "lucide-react";
 import appIconUrl from "./assets/app-icon.png";
 import { DriveOverview } from "./components/DriveOverview";
+import { ErrorReportModal } from "./components/ErrorReportModal";
 import { FilePreviewModal } from "./components/FilePreviewModal";
 import { LanguageFlag } from "./components/LanguageFlag";
 import { RecoveryDialog } from "./components/RecoveryDialog";
@@ -13,8 +14,16 @@ import { SettingsModal } from "./components/SettingsModal";
 import { type NavSection, Sidebar } from "./components/Sidebar";
 import { LANGUAGES, useI18n } from "./i18n";
 import { useSettings } from "./settings";
+import {
+  type ErrorReportPayload,
+  reportAppError,
+  setErrorReporterContext,
+  subscribeErrorReports,
+} from "./utils/errorReporter";
+import { evaluateHonestyVerdict, isImpossibleVerdict } from "./utils/honesty";
 import { APP_VERSION } from "./version";
 import type {
+  CrashLogPayload,
   DiskSmartReport,
   ImageProgress,
   ImageReport,
@@ -111,6 +120,8 @@ export default function App() {
 
   const [smartReports, setSmartReports] = useState<DiskSmartReport[]>([]);
   const [smartLoading, setSmartLoading] = useState(false);
+  const [activeErrorReport, setActiveErrorReport] =
+    useState<ErrorReportPayload | null>(null);
 
   const refreshSmart = useCallback(async () => {
     setSmartLoading(true);
@@ -131,12 +142,18 @@ export default function App() {
         invoke<VolumeInfo[]>("list_volumes"),
       ]);
       setSysStatus(status);
+      setErrorReporterContext({
+        isAdmin: status.is_admin,
+        osInfo: status.os_info ?? "Windows",
+        appVersion: APP_VERSION,
+      });
       setVolumes(vols);
       setSelectedVolumeId((prev) =>
         prev && vols.some((v) => v.id === prev) ? prev : (vols[0]?.id ?? null)
       );
     } catch (err) {
       setScanError(String(err));
+      reportAppError({ feature: "List Volumes", error: err });
     }
   }, []);
 
@@ -145,8 +162,57 @@ export default function App() {
     if (settings.autoRefreshSmart) {
       refreshSmart();
     }
+    // Check if the previous session ended with a Rust backend panic
+    invoke<CrashLogPayload | null>("take_last_crash_log")
+      .then((crash) => {
+        if (crash) {
+          reportAppError({
+            feature: crash.feature,
+            error: crash.message,
+            details: `${crash.details}\nTimestamp: ${crash.timestamp_utc}`,
+            isCrash: true,
+            force: true,
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore if unavailable
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshVolumes, refreshSmart]);
+
+  useEffect(() => {
+    const unsub = subscribeErrorReports((report) => {
+      setActiveErrorReport((prev) => prev ?? report);
+    });
+
+    const onWindowError = (event: ErrorEvent) => {
+      reportAppError({
+        feature: "Unhandled Window Error",
+        error: event.error ?? event.message,
+        details: event.filename
+          ? `${event.filename}:${event.lineno}:${event.colno}`
+          : undefined,
+        isCrash: true,
+      });
+    };
+
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      reportAppError({
+        feature: "Unhandled Async Rejection",
+        error: event.reason,
+        isCrash: true,
+      });
+    };
+
+    window.addEventListener("error", onWindowError);
+    window.addEventListener("unhandledrejection", onUnhandledRejection);
+    return () => {
+      unsub();
+      window.removeEventListener("error", onWindowError);
+      window.removeEventListener("unhandledrejection", onUnhandledRejection);
+    };
+  }, []);
 
   useEffect(() => {
     if (!langMenuOpen) return;
@@ -224,6 +290,7 @@ export default function App() {
         setSelectedIds(new Set());
       } catch (err) {
         setScanError(String(err));
+        reportAppError({ feature: "Open Disk Image", error: err });
       }
     }
   }
@@ -264,6 +331,11 @@ export default function App() {
       setShowCompleteNotice(settings.showScanCompleteModal);
     } catch (err) {
       setScanError(String(err));
+      reportAppError({
+        feature: "RAID Scan",
+        error: err,
+        details: `RAID level: ${config.level}, mode: ${mode}`,
+      });
       setViewMode("overview");
     } finally {
       setScanning(false);
@@ -304,6 +376,11 @@ export default function App() {
       setShowCompleteNotice(settings.showScanCompleteModal);
     } catch (err) {
       setScanError(String(err));
+      reportAppError({
+        feature: `Volume Scan (${mode})`,
+        error: err,
+        details: `FS: ${vol.file_system}, media: ${vol.media_type}`,
+      });
       setViewMode("overview");
     } finally {
       setScanning(false);
@@ -458,6 +535,7 @@ export default function App() {
       setViewMode("scan");
     } catch (err) {
       setScanError(String(err));
+      reportAppError({ feature: "Load Scan Session", error: err });
     }
   }
 
@@ -473,6 +551,7 @@ export default function App() {
       setLostPartitions(found);
     } catch (err) {
       setScanError(String(err));
+      reportAppError({ feature: "Lost Partition Search", error: err });
     } finally {
       setSearchingPartitions(false);
     }
@@ -498,6 +577,7 @@ export default function App() {
       setBackupReport(report);
     } catch (err) {
       setScanError(String(err));
+      reportAppError({ feature: "Byte-to-Byte Disk Backup", error: err });
     } finally {
       setBackingUp(false);
     }
@@ -535,6 +615,11 @@ export default function App() {
       setPreviewPayload(payload);
     } catch (err) {
       setPreviewError(String(err));
+      reportAppError({
+        feature: "File Preview",
+        error: err,
+        details: `Ext: ${entry.extension}, size: ${entry.size}`,
+      });
     } finally {
       setPreviewLoading(false);
     }
@@ -565,6 +650,11 @@ export default function App() {
       }
     } catch (err) {
       setRecoveryError(String(err));
+      reportAppError({
+        feature: "Recover Selected Files",
+        error: err,
+        details: `Selected files: ${selectedIds.size}, onlyVerified: ${onlyVerified}`,
+      });
     } finally {
       setRecovering(false);
     }
@@ -572,6 +662,14 @@ export default function App() {
 
   const selectedBytes = (summary?.entries ?? []).reduce(
     (sum, e) => (selectedIds.has(e.id) ? sum + e.size : sum),
+    0
+  );
+
+  const impossibleSelectedCount = (summary?.entries ?? []).reduce(
+    (count, e) =>
+      selectedIds.has(e.id) && isImpossibleVerdict(evaluateHonestyVerdict(e))
+        ? count + 1
+        : count,
     0
   );
 
@@ -776,6 +874,7 @@ export default function App() {
           volume={selectedVolume}
           selectedCount={selectedIds.size}
           selectedBytes={selectedBytes}
+          impossibleSelectedCount={impossibleSelectedCount}
           recovering={recovering}
           report={recoveryReport}
           error={recoveryError}
@@ -789,6 +888,13 @@ export default function App() {
         <SettingsModal
           isAdmin={sysStatus.is_admin}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {activeErrorReport && (
+        <ErrorReportModal
+          report={activeErrorReport}
+          onClose={() => setActiveErrorReport(null)}
         />
       )}
     </div>

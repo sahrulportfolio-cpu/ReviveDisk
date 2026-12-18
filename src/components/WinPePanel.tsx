@@ -18,6 +18,7 @@ import type {
   WinPeEnvironment,
   WinPeProgress,
 } from "../types";
+import { reportAppError } from "../utils/errorReporter";
 import { formatBytes } from "../utils/format";
 
 interface WinPePanelProps {
@@ -110,6 +111,11 @@ export function WinPePanel({ isAdmin, onOpenFolder }: WinPePanelProps) {
       setReport(res);
     } catch (err) {
       setError(String(err));
+      reportAppError({
+        feature: "WinPE Bootable Media Creator",
+        error: err,
+        details: `Mode: ${mode}`,
+      });
     } finally {
       setBuilding(false);
     }

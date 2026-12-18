@@ -33,6 +33,15 @@ export type RecoveryChance = "high" | "medium" | "low" | "unknown";
 
 export type IntegrityStatus = "verified" | "zeroed" | "corrupted" | "unchecked";
 
+export type RecoveryVerdict =
+  | "recoverable"
+  | "repairable"
+  | "impossible_trim"
+  | "impossible_overwritten"
+  | "impossible_empty"
+  | "impossible_encrypted"
+  | "uncertain";
+
 export interface RecoveredEntry {
   id: number;
   mft_record: number;
@@ -71,6 +80,15 @@ export interface SystemStatus {
   system_drive: string;
   desktop_path: string | null;
   documents_path: string | null;
+  app_version?: string;
+  os_info?: string;
+}
+
+export interface CrashLogPayload {
+  feature: string;
+  message: string;
+  details: string;
+  timestamp_utc: string;
 }
 
 export interface ScanSummary {

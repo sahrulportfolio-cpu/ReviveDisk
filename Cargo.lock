@@ -2570,8 +2570,10 @@ dependencies = [
 name = "revivedisk"
 version = "1.0.0-beta"
 dependencies = [
+ "chrono",
  "recovery-core",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

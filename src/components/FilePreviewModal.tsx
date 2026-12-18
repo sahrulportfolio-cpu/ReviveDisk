@@ -3,17 +3,21 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
+  Ban,
   Binary,
   CheckCircle2,
   Eye,
   FolderOpen,
   ShieldAlert,
+  ShieldCheck,
   Wrench,
   X,
 } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { PreviewPayload, RecoveredEntry, RepairReport } from "../types";
+import { reportAppError } from "../utils/errorReporter";
 import { formatBytes, integrityLabel } from "../utils/format";
+import { evaluateHonestyVerdict, isImpossibleVerdict } from "../utils/honesty";
 
 interface FilePreviewModalProps {
   entry: RecoveredEntry;
@@ -123,6 +127,11 @@ export function FilePreviewModal({
       setRepairReport(rep);
     } catch (err) {
       setRepairError(String(err));
+      reportAppError({
+        feature: "Extract & Repair Preview",
+        error: err,
+        details: `File: ${entry.name} (${entry.extension}, ${entry.size} bytes)`,
+      });
     } finally {
       setRepairing(false);
     }
@@ -156,6 +165,17 @@ export function FilePreviewModal({
 
   const effectiveIntegrity = payload?.integrity ?? entry.integrity;
   const effectiveNote = payload?.integrity_note ?? entry.integrity_note;
+  const verdict = evaluateHonestyVerdict(entry, effectiveIntegrity, effectiveNote);
+  const verdictImpossible = isImpossibleVerdict(verdict);
+
+  const impossibleReason =
+    verdict === "impossible_trim"
+      ? t("honesty.reasonTrim")
+      : verdict === "impossible_overwritten"
+        ? t("honesty.reasonOverwritten")
+        : verdict === "impossible_empty"
+          ? t("honesty.reasonEmpty")
+          : t("honesty.reasonEncrypted");
 
   return (
     <div
@@ -231,44 +251,86 @@ export function FilePreviewModal({
                   </span>
                 </div>
               )}
-              {(effectiveIntegrity === "zeroed" ||
-                effectiveIntegrity === "corrupted") && (
-                <div className="bg-[#fdf2f2] border border-[#ebb8b5] rounded-md px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#8a2119]">
-                  <div className="flex items-start gap-2 min-w-0 flex-1">
-                    {effectiveIntegrity === "zeroed" ? (
-                      <AlertTriangle className="w-4 h-4 text-[#c0352b] shrink-0 mt-0.5" />
-                    ) : (
-                      <ShieldAlert className="w-4 h-4 text-[#c0352b] shrink-0 mt-0.5" />
-                    )}
-                    <span>
-                      <strong>
-                        {t("preview.unrecoverableTitle", {
-                          label: integrityLabel(effectiveIntegrity, t),
-                        })}
-                      </strong>{" "}
-                      {effectiveNote ?? t("preview.unrecoverableDefault")}
-                    </span>
+              {verdictImpossible && (
+                <div className="bg-[#fff4f5] border border-[#ebaeb4] rounded-xl px-4 py-3.5 space-y-2 text-[12.5px] text-[#7a1922]">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-7 h-7 rounded-lg bg-[#d63649] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      <Ban className="w-4 h-4" />
+                    </div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-bold text-[13.5px] text-[#8f1824]">
+                        {t("honesty.impossibleTitle")}
+                      </div>
+                      <p className="font-semibold text-[#6e151e] leading-snug">
+                        {t("honesty.impossibleStatement")}
+                      </p>
+                      <p className="text-[#7c2a32] leading-relaxed">
+                        {impossibleReason}
+                      </p>
+                      {effectiveNote && (
+                        <p className="text-[11.5px] text-[#96424a] font-mono-tech pt-0.5">
+                          {effectiveNote}
+                        </p>
+                      )}
+                    </div>
                   </div>
-
-                  {effectiveIntegrity === "corrupted" && canRepair && (
-                    <button
-                      type="button"
-                      disabled={repairing}
-                      onClick={handleExtractAndRepair}
-                      className="shrink-0 px-3 py-1.5 rounded-lg bg-[#0086e6] hover:bg-[#006ec4] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                    >
-                      <Wrench
-                        className={`w-3.5 h-3.5 ${repairing ? "animate-spin" : ""}`}
-                      />
-                      <span>
-                        {repairing
-                          ? t("preview.repairing")
-                          : t("preview.extractRepairBtn")}
-                      </span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2 rounded-lg bg-white/80 border border-[#f2d0d4] px-3 py-1.5 text-[11.5px] text-[#35516b]">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#0ea882] shrink-0" />
+                    <span>{t("honesty.vaultTip")}</span>
+                  </div>
                 </div>
               )}
+
+              {!verdictImpossible &&
+                (effectiveIntegrity === "zeroed" ||
+                  effectiveIntegrity === "corrupted") && (
+                  <div className="bg-[#fff8ee] border border-[#f5cfa0] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#7c4304]">
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      {effectiveIntegrity === "zeroed" ? (
+                        <AlertTriangle className="w-4 h-4 text-[#d97706] shrink-0 mt-0.5" />
+                      ) : (
+                        <ShieldAlert className="w-4 h-4 text-[#d97706] shrink-0 mt-0.5" />
+                      )}
+                      <div className="space-y-0.5">
+                        <div className="font-semibold text-[#78350f]">
+                          {verdict === "repairable"
+                            ? t("honesty.repairableTitle")
+                            : t("preview.unrecoverableTitle", {
+                                label: integrityLabel(effectiveIntegrity, t),
+                              })}
+                        </div>
+                        <p className="text-[#854d0e]">
+                          {verdict === "repairable"
+                            ? t("honesty.repairableDesc")
+                            : (effectiveNote ?? t("preview.unrecoverableDefault"))}
+                        </p>
+                        {verdict === "repairable" && effectiveNote && (
+                          <p className="text-[11.5px] text-[#9a6320]">
+                            {effectiveNote}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {effectiveIntegrity === "corrupted" && canRepair && (
+                      <button
+                        type="button"
+                        disabled={repairing}
+                        onClick={handleExtractAndRepair}
+                        className="shrink-0 px-3 py-1.5 rounded-lg bg-[#0086e6] hover:bg-[#006ec4] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <Wrench
+                          className={`w-3.5 h-3.5 ${repairing ? "animate-spin" : ""}`}
+                        />
+                        <span>
+                          {repairing
+                            ? t("preview.repairing")
+                            : t("preview.extractRepairBtn")}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
 
               {repairError && (
                 <div className="bg-[#fdf2f2] border border-[#ebb8b5] rounded-md px-3.5 py-2.5 text-[12.5px] text-[#8a2119]">

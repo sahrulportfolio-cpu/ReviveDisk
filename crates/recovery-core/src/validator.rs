@@ -1,5 +1,107 @@
 use crate::error::Result;
-use crate::types::IntegrityStatus;
+use crate::types::{IntegrityStatus, RecoveredEntry, RecoveryVerdict};
+
+/// Evaluates an honest, evidence-based recoverability verdict from an entry's physical disk
+/// integrity probe, cluster allocation state, size, and diagnostic note.
+///
+/// Only returns an `Impossible*` verdict when physical or cryptographic evidence proves
+/// recovery is genuinely impossible (even for commercial/lab software), never for merely
+/// partially damaged files that could still be repaired.
+pub fn evaluate_honesty_verdict(entry: &RecoveredEntry) -> RecoveryVerdict {
+    if entry.size == 0 {
+        return RecoveryVerdict::ImpossibleEmpty;
+    }
+
+    let note_lower = entry
+        .integrity_note
+        .as_deref()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    // Cryptographic impossibility: EFS or BitLocker without decryption key
+    if note_lower.contains("efs")
+        || note_lower.contains("bitlocker")
+        || note_lower.contains("terenkripsi")
+        || note_lower.contains("encrypted")
+    {
+        return RecoveryVerdict::ImpossibleEncrypted;
+    }
+
+    match entry.integrity {
+        IntegrityStatus::Verified => RecoveryVerdict::Recoverable,
+        IntegrityStatus::Zeroed => RecoveryVerdict::ImpossibleTrim,
+        IntegrityStatus::Corrupted => {
+            // Physically impossible if all clusters were already overwritten by other files
+            if entry.total_clusters > 0 && entry.overwritten_clusters >= entry.total_clusters {
+                return RecoveryVerdict::ImpossibleOverwritten;
+            }
+            // Also impossible if note confirms sectors are unreadable/empty or completely overwritten
+            // on a non-repairable format or with zero surviving header/payload
+            let overwritten_header = note_lower.contains("tertimpa")
+                || note_lower.contains("overwritten")
+                || note_lower.contains("tidak cocok")
+                || note_lower.contains("tidak valid");
+            let repairable_ext = matches!(
+                entry.extension.to_ascii_lowercase().as_str(),
+                "mp4"
+                    | "mov"
+                    | "m4v"
+                    | "3gp"
+                    | "avi"
+                    | "pdf"
+                    | "docx"
+                    | "xlsx"
+                    | "pptx"
+                    | "zip"
+                    | "odt"
+                    | "ods"
+                    | "odp"
+                    | "epub"
+                    | "jpg"
+                    | "jpeg"
+                    | "png"
+                    | "json"
+                    | "xml"
+                    | "txt"
+                    | "csv"
+                    | "wav"
+                    | "mp3"
+                    | "flac"
+            );
+
+            // If a majority (>= 80%) of clusters are overwritten and header is gone, it's gone
+            let heavily_overwritten = entry.total_clusters > 0
+                && entry.overwritten_clusters.saturating_mul(100)
+                    >= entry.total_clusters.saturating_mul(80);
+            if heavily_overwritten && overwritten_header {
+                return RecoveryVerdict::ImpossibleOverwritten;
+            }
+
+            // Missing trailer/moov/eocd on a repairable format -> still has repair chance
+            if repairable_ext && !overwritten_header {
+                return RecoveryVerdict::Repairable;
+            }
+
+            // Overwritten header with no surviving structure on non-repairable or overwritten clusters
+            if overwritten_header && entry.overwritten_clusters > 0 {
+                return RecoveryVerdict::ImpossibleOverwritten;
+            }
+
+            if repairable_ext {
+                RecoveryVerdict::Repairable
+            } else {
+                RecoveryVerdict::ImpossibleOverwritten
+            }
+        }
+        IntegrityStatus::Unchecked => {
+            if entry.total_clusters > 0 && entry.overwritten_clusters >= entry.total_clusters {
+                RecoveryVerdict::ImpossibleOverwritten
+            } else {
+                RecoveryVerdict::Uncertain
+            }
+        }
+    }
+}
 
 /// Checks if a byte slice is completely filled with 0x00 (typical of SSD TRIM or wiped sectors).
 #[inline]
@@ -811,5 +913,80 @@ mod tests {
         let (st3, _) =
             verify_entry_integrity(zero_mdat.len() as u64, "mp4", slice_reader(&zero_mdat));
         assert_eq!(st3, IntegrityStatus::Zeroed);
+    }
+
+    #[test]
+    fn honesty_verdict_distinguishes_impossible_from_repairable() {
+        use crate::types::{FileCategory, RecoveryChance};
+
+        let base = RecoveredEntry {
+            id: 1,
+            mft_record: 42,
+            name: "sample.mp4".into(),
+            full_path: "D:\\sample.mp4".into(),
+            extension: "mp4".into(),
+            category: FileCategory::Videos,
+            size: 10_000_000,
+            is_deleted: true,
+            is_directory: false,
+            is_resident: false,
+            created_unix: None,
+            modified_unix: None,
+            recovery_chance: RecoveryChance::Low,
+            overwritten_clusters: 0,
+            total_clusters: 100,
+            source_method: "NTFS MFT".into(),
+            is_system_noise: false,
+            relevance_score: 50,
+            integrity: IntegrityStatus::Zeroed,
+            integrity_note: Some("Sektor awal kosong nol (kemungkinan sudah terhapus TRIM SSD)".into()),
+        };
+
+        assert_eq!(evaluate_honesty_verdict(&base), RecoveryVerdict::ImpossibleTrim);
+        assert!(evaluate_honesty_verdict(&base).is_impossible());
+
+        // Overwritten completely
+        let mut overwritten = base.clone();
+        overwritten.integrity = IntegrityStatus::Corrupted;
+        overwritten.overwritten_clusters = 100;
+        overwritten.integrity_note = Some("Header MP4 tertimpa data lain".into());
+        assert_eq!(
+            evaluate_honesty_verdict(&overwritten),
+            RecoveryVerdict::ImpossibleOverwritten
+        );
+
+        // Missing moov atom only -> Repairable, NOT impossible
+        let mut missing_moov = base.clone();
+        missing_moov.integrity = IntegrityStatus::Corrupted;
+        missing_moov.overwritten_clusters = 0;
+        missing_moov.integrity_note = Some("Atom moov hilang (video terpotong)".into());
+        assert_eq!(
+            evaluate_honesty_verdict(&missing_moov),
+            RecoveryVerdict::Repairable
+        );
+        assert!(!evaluate_honesty_verdict(&missing_moov).is_impossible());
+
+        // 0-byte empty file -> ImpossibleEmpty
+        let mut empty = base.clone();
+        empty.size = 0;
+        assert_eq!(
+            evaluate_honesty_verdict(&empty),
+            RecoveryVerdict::ImpossibleEmpty
+        );
+
+        // Encrypted EFS -> ImpossibleEncrypted
+        let mut efs = base.clone();
+        efs.integrity = IntegrityStatus::Corrupted;
+        efs.integrity_note = Some("File terenkripsi EFS Windows".into());
+        assert_eq!(
+            evaluate_honesty_verdict(&efs),
+            RecoveryVerdict::ImpossibleEncrypted
+        );
+
+        // Verified -> Recoverable
+        let mut ok = base.clone();
+        ok.integrity = IntegrityStatus::Verified;
+        ok.integrity_note = Some("Struktur MP4 valid".into());
+        assert_eq!(evaluate_honesty_verdict(&ok), RecoveryVerdict::Recoverable);
     }
 }

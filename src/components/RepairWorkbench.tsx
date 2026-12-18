@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { RepairReport } from "../types";
+import { reportAppError } from "../utils/errorReporter";
 import { formatBytes } from "../utils/format";
 
 interface RepairWorkbenchProps {
@@ -168,6 +169,11 @@ export function RepairWorkbench({ mode, onOpenFolder }: RepairWorkbenchProps) {
       setReport(res);
     } catch (err) {
       setError(String(err));
+      reportAppError({
+        feature: isVideo ? "Video/Audio Repair" : "Document/Photo Repair",
+        error: err,
+        details: `Format: ${ext.toUpperCase()}`,
+      });
     } finally {
       setRunning(false);
     }
